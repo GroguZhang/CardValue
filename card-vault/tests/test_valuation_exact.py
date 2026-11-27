@@ -261,7 +261,8 @@ def _patch_scrapling(monkeypatch, sales):
 def test_revalue_applies_latest_exact_sale(client, monkeypatch, no_archive):
     _patch_scrapling(monkeypatch, [
         {"id": "s1", "title": TITLE_BASE, "price": 1888, "end_time": "2025-03-05"},
-        {"id": "s2", "title": TITLE_BASE, "price": 999, "end_time": "2024-03-05"},
+        {"id": "s2", "title": TITLE_BASE, "price": 1888, "end_time": "2025-02-05"},
+        {"id": "s3", "title": TITLE_BASE, "price": 1888, "end_time": "2025-01-05"},
     ])
     card_id = client.post("/api/cards", data=CARD_FORM).json()["card_id"]
 
@@ -302,6 +303,8 @@ def test_revalue_keeps_manual_estimate_when_no_exact_match(client, monkeypatch, 
 def test_revalue_dry_run_does_not_write(client, monkeypatch, no_archive):
     _patch_scrapling(monkeypatch, [
         {"id": "s1", "title": TITLE_BASE, "price": 1888, "end_time": "2025-03-05"},
+        {"id": "s2", "title": TITLE_BASE, "price": 1888, "end_time": "2025-02-05"},
+        {"id": "s3", "title": TITLE_BASE, "price": 1888, "end_time": "2025-01-05"},
     ])
     card_id = client.post("/api/cards", data=CARD_FORM).json()["card_id"]
 
@@ -314,6 +317,8 @@ def test_revalue_dry_run_does_not_write(client, monkeypatch, no_archive):
 def test_valuation_check_exposes_exact_diagnostics(client, monkeypatch, no_archive):
     _patch_scrapling(monkeypatch, [
         {"id": "s1", "title": TITLE_BASE, "price": 1888, "end_time": "2025-03-05"},
+        {"id": "s2", "title": TITLE_BASE, "price": 1888, "end_time": "2025-02-05"},
+        {"id": "s3", "title": TITLE_BASE, "price": 1888, "end_time": "2025-01-05"},
     ])
     card_id = client.post("/api/cards", data=CARD_FORM).json()["card_id"]
     body = client.get(f"/api/cards/{card_id}/valuation-check").json()
