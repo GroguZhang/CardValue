@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  card-vault-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: card-vault
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install OpenCV runtime dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest httpx
+      - name: Run card-vault tests
+        run: pytest -v tests/
+
+  grading-lab-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: grading-lab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install OpenCV runtime dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest httpx
+      - name: Syntax check
+        run: python -m compileall -q src app tests
+      - name: Run grading-lab tests
+        run: pytest -v tests/test_scoring.py tests/test_vision.py
+
+  radar-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Syntax check radar
+        run: python -m compileall -q radar
