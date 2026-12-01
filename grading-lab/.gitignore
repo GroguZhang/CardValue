@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# Tooling
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+
+# Generated examples (regenerate with: python -m tests.synthetic)
+examples/*.png
+examples/demo_report.html
+examples/demo_card_rectified.jpg
+
+# Local runtime data: uploads, evidence images, sqlite, rendered pdfs
+data/
+
+# Secrets — real keys must never be committed
+.env
+.env.local
+*.key
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
