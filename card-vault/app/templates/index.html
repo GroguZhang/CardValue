@@ -24,146 +24,138 @@
         <h1 class="nav-title"><span class="nav-mark">⚡</span>Card Vault 私人球星卡档案库</h1>
         <div class="nav-sub">本地私有部署 · 数据永久保留</div>
       </div>
-      <div class="header-actions row g-2 m-0 justify-content-center justify-content-md-end">
-        <div class="col-6 col-md-auto p-0">
-          <div class="stat-badge text-center">
+      <div class="header-actions d-flex flex-wrap align-items-center justify-content-center justify-content-md-end gap-2 m-0">
+        <div class="d-flex gap-2 flex-grow-1 flex-md-grow-0 justify-content-center">
+          <div class="stat-badge text-center flex-fill flex-md-grow-0">
             <div class="text-secondary small">总收录</div>
             <div class="h5 mb-0 fw-bold stat-num" id="stat-count">0 张</div>
           </div>
-        </div>
-        <div class="col-6 col-md-auto p-0">
-          <div class="stat-badge text-center">
+          <div class="stat-badge text-center flex-fill flex-md-grow-0">
             <div class="text-secondary small">在库总估值</div>
             <div class="h5 mb-0 fw-bold text-success stat-num" id="stat-val">¥0</div>
           </div>
+          <div class="stat-badge text-center flex-fill flex-md-grow-0" title="有记录买入成本的在库卡片总浮盈（估值 − 成本）">
+            <div class="text-secondary small">持仓浮盈</div>
+            <div class="h5 mb-0 fw-bold is-muted stat-num" id="stat-pnl">--</div>
+          </div>
         </div>
-        <div class="col-6 col-md-auto p-0 d-grid">
+        <div class="d-flex flex-wrap gap-2 justify-content-center align-items-center">
+          <button type="button" class="btn btn-outline-info fw-bold px-3 btn-analytics-toggle" id="btn-toggle-analytics" onclick="toggleAnalyticsDrawer()">📊 资产分析 ▾</button>
           <!-- 让雷达按在库清单去查一次同款行情。只投递请求，不阻塞页面。 -->
-          <button class="btn btn-outline-info fw-bold px-3" id="btn-refresh-quotes" onclick="refreshQuotes()">🔄 刷新库存行情</button>
-        </div>
-        <div class="col-6 col-md-auto p-0 d-grid">
+          <button type="button" class="btn btn-outline-info fw-bold px-3" id="btn-refresh-quotes" onclick="refreshQuotes()">🔄 刷新库存行情</button>
           <a href="/radar" class="btn btn-outline-secondary fw-bold px-3">🎯 捡漏雷达</a>
-          <a href="/m" class="btn btn-outline-primary fw-bold px-3">📱 手机版</a>
-        </div>
-        <div class="col-6 col-md-auto p-0 d-grid">
-          <button class="btn btn-outline-info fw-bold px-3 me-2" data-bs-toggle="modal" data-bs-target="#checklistModal" onclick="openChecklistManager()">
+          <button type="button" class="btn btn-outline-info fw-bold px-3" data-bs-toggle="modal" data-bs-target="#checklistModal" onclick="openChecklistManager()">
             📚 Checklist 资料库
           </button>
-          <button class="btn btn-warning fw-bold px-3" data-bs-toggle="modal" data-bs-target="#addModal">
+          <button type="button" class="btn btn-warning fw-bold px-3" data-bs-toggle="modal" data-bs-target="#addModal">
             ＋ 录入新卡
           </button>
         </div>
       </div>
     </header>
 
-    <!-- 藏品全景资产看板 (Portfolio Overview) -->
-    <div class="dashboard-card p-3 p-md-4 mb-4" id="portfolio-dashboard">
-      <div class="d-flex align-items-center justify-content-between mb-3 border-bottom border-secondary pb-2">
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-          <span class="text-warning fw-bold fs-6">💎 藏品资产全景看板</span>
-          <span class="badge bg-secondary" id="dash-coverage-badge" style="font-size:0.7rem;">行情计算中...</span>
-        </div>
-        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.75rem;" onclick="toggleDashboard()" id="btn-toggle-dash">
-          收起看板 ▴
-        </button>
-      </div>
-
-      <div id="dash-content">
-        <div class="row g-3">
-          <!-- 左侧：指标卡 + 运动品类环形图 -->
-          <div class="col-12 col-lg-5">
-            <div class="row g-2 mb-3">
-              <div class="col-4">
-                <div class="stat-badge text-center p-2">
-                  <div class="text-secondary" style="font-size:0.72rem;">在库藏品</div>
-                  <div class="h5 mb-0 fw-bold text-white stat-num" id="dash-holding-count">0 张</div>
-                </div>
+    <!-- 可折叠资产分析抽屉：默认收起，首屏直达搜索栏与球星卡展柜墙 -->
+    <div id="vault-analytics-drawer" class="d-none mb-4">
+      <div class="row g-3 align-items-stretch">
+        <!-- 左栏：藏品全景资产看板 (Portfolio Overview) -->
+        <div class="col-12 col-xl-6 d-flex">
+          <div class="dashboard-card p-3 w-100 d-flex flex-column" id="portfolio-dashboard">
+            <div class="d-flex align-items-center justify-content-between mb-3 border-bottom border-secondary pb-2">
+              <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="text-warning fw-bold fs-6">💎 资产结构与核心重仓</span>
+                <span class="badge bg-secondary" id="dash-coverage-badge" style="font-size:0.7rem;">行情计算中...</span>
               </div>
-              <div class="col-4">
-                <div class="stat-badge text-center p-2">
-                  <div class="text-secondary" style="font-size:0.72rem;">当前总估值</div>
-                  <div class="h5 mb-0 fw-bold text-success stat-num" id="dash-total-val">¥0</div>
-                </div>
-              </div>
-              <div class="col-4">
-                <div class="stat-badge text-center p-2">
-                  <div class="text-secondary" style="font-size:0.72rem;">榜首单卡</div>
-                  <div class="h5 mb-0 fw-bold text-warning stat-num" id="dash-top-val">¥0</div>
-                </div>
-              </div>
+              <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 d-none" style="font-size:0.75rem;" onclick="toggleDashboard()" id="btn-toggle-dash">
+                收起看板 ▴
+              </button>
             </div>
-            <div class="p-2 border border-secondary rounded" style="background:#0b0b0d;">
-              <div class="d-flex justify-content-between align-items-center mb-1 px-1">
-                <span class="text-secondary small fw-bold" style="font-size:0.75rem;" id="dash-chart-title">运动品类资产占比</span>
-                <div class="btn-group btn-group-sm" role="group">
-                  <button type="button" class="btn btn-xs py-0 px-2 btn-warning" id="btn-chart-sport" onclick="switchDonutMode('sport')" style="font-size:0.7rem;">品类</button>
-                  <button type="button" class="btn btn-xs py-0 px-2 btn-outline-secondary" id="btn-chart-player" onclick="switchDonutMode('player')" style="font-size:0.7rem;">球星</button>
+
+            <div id="dash-content" class="flex-grow-1">
+              <!-- 保留既有 DOM ID 兼容 JS，消除与顶栏徽章的第 2 遍重复展示 -->
+              <div class="d-none">
+                <span id="dash-holding-count">0 张</span>
+                <span id="dash-total-val">¥0</span>
+              </div>
+              <div class="p-2 border border-secondary rounded mb-3" style="background:#0b0b0d;">
+                <div class="d-flex justify-content-between align-items-center mb-1 px-1">
+                  <span class="text-secondary small fw-bold" style="font-size:0.75rem;" id="dash-chart-title">运动品类资产占比</span>
+                  <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn btn-xs py-0 px-2 btn-warning" id="btn-chart-sport" onclick="switchDonutMode('sport')" style="font-size:0.7rem;">品类</button>
+                    <button type="button" class="btn btn-xs py-0 px-2 btn-outline-secondary" id="btn-chart-player" onclick="switchDonutMode('player')" style="font-size:0.7rem;">球星</button>
+                  </div>
+                </div>
+                <div style="height: 175px; position: relative;">
+                  <canvas id="sportDonutChart"></canvas>
                 </div>
               </div>
-              <div style="height: 180px; position: relative;">
-                <canvas id="sportDonutChart"></canvas>
+
+              <!-- Top 5 核心高估值持仓陈列 -->
+              <div>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <span class="text-secondary small fw-bold" style="font-size:0.75rem;">🏆 Top 5 核心重仓 (按当前估值)</span>
+                  <span class="text-secondary" style="font-size:0.72rem;" id="dash-top5-share">合计占比 --%</span>
+                </div>
+                <div class="d-flex flex-column gap-2" id="dash-top5-list">
+                  <!-- JS 动态渲染 -->
+                </div>
               </div>
             </div>
           </div>
+        </div>
 
-          <!-- 右侧：Top 5 核心高估值持仓陈列 -->
-          <div class="col-12 col-lg-7">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-              <span class="text-secondary small fw-bold" style="font-size:0.75rem;">🏆 Top 5 核心重仓 (按当前估值)</span>
-              <span class="text-secondary" style="font-size:0.72rem;" id="dash-top5-share">合计占比 --%</span>
+        <!-- 右栏：v3.0 收藏多维统计 + 盈亏涨跌榜 -->
+        <div class="col-12 col-xl-6 d-flex">
+          <div class="dashboard-card p-3 w-100 d-flex flex-column" id="stats-panel">
+            <div class="d-flex align-items-center justify-content-between mb-3 border-bottom border-secondary pb-2">
+              <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="text-info fw-bold fs-6">📊 多维统计与盈亏榜</span>
+                <span class="badge bg-secondary" id="stats-badge" style="font-size:0.68rem;">加载中</span>
+              </div>
+              <div class="d-flex align-items-center gap-1">
+                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.72rem;" onclick="toggleAnalyticsDrawer()">收起分析 ▴</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 d-none" style="font-size:0.75rem;" onclick="toggleStats()" id="btn-toggle-stats">收起 ▴</button>
+              </div>
             </div>
-            <div class="d-flex flex-column gap-2" id="dash-top5-list">
-              <!-- JS 动态渲染 -->
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+            <div id="stats-content" class="flex-grow-1 d-flex flex-column">
+              <!-- 精炼补充指标栏：仅展示顶栏未覆盖的日变动、覆盖率构成、榜首单卡；重复 ID 保留在 d-none 中 -->
+              <div class="stat-trio mb-3" id="stats-trio">
+                <div class="cell d-none"><div class="k">总市值</div><div class="v text-success" id="st-value">--</div></div>
+                <div class="cell d-none"><div class="k">有成本盈亏</div><div class="v" id="st-pnl">--</div></div>
+                <div class="cell"><div class="k">日变动</div><div class="v" id="st-delta">--</div></div>
+                <div class="cell"><div class="k">估值覆盖率</div><div class="v text-info" id="st-coverage">--</div><div class="text-secondary" style="font-size:0.62rem;margin-top:2px;" id="st-value-split"></div></div>
+                <div class="cell"><div class="k">榜首单卡</div><div class="v text-warning" id="dash-top-val">¥0</div></div>
+              </div>
+              <div class="d-flex gap-1 mb-2 flex-wrap" id="stats-tabs">
+                <button class="btn btn-sm btn-warning" data-dim="sport" onclick="switchStatDim('sport')">运动</button>
+                <button class="btn btn-sm btn-outline-secondary" data-dim="year" onclick="switchStatDim('year')">年份</button>
+                <button class="btn btn-sm btn-outline-secondary" data-dim="series" onclick="switchStatDim('series')">系列</button>
+                <button class="btn btn-sm btn-outline-secondary" data-dim="grader" onclick="switchStatDim('grader')">评级</button>
+                <button class="btn btn-sm btn-outline-secondary" data-dim="player" onclick="switchStatDim('player')">球员</button>
+              </div>
+              <div id="stats-dim-body" class="mb-2" style="max-height:220px;overflow-y:auto;"></div>
 
-    <!-- ===== v3.0 收藏统计（参考 TCDB 五维统计 + Collectr 涨跌榜） ===== -->
-    <div class="dashboard-card p-3 p-md-4 mb-4" id="stats-panel">
-      <div class="d-flex align-items-center justify-content-between mb-3 border-bottom border-secondary pb-2">
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-          <span class="text-info fw-bold fs-6">📊 收藏统计</span>
-          <span class="badge bg-secondary" id="stats-badge" style="font-size:0.68rem;">加载中</span>
-        </div>
-        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.75rem;" onclick="toggleStats()" id="btn-toggle-stats">收起 ▴</button>
-      </div>
-      <div id="stats-content">
-        <div class="stat-trio mb-3" id="stats-trio">
-          <div class="cell"><div class="k">总市值</div><div class="v text-success" id="st-value">--</div><div class="text-secondary" style="font-size:0.62rem;margin-top:2px;" id="st-value-split"></div></div>
-          <div class="cell"><div class="k">日变动</div><div class="v" id="st-delta">--</div></div>
-          <div class="cell"><div class="k">估值覆盖率</div><div class="v text-info" id="st-coverage">--</div></div>
-          <div class="cell"><div class="k">有成本盈亏</div><div class="v" id="st-pnl">--</div></div>
-        </div>
-        <div class="d-flex gap-1 mb-2 flex-wrap" id="stats-tabs">
-          <button class="btn btn-sm btn-warning" data-dim="sport" onclick="switchStatDim('sport')">运动</button>
-          <button class="btn btn-sm btn-outline-secondary" data-dim="year" onclick="switchStatDim('year')">年份</button>
-          <button class="btn btn-sm btn-outline-secondary" data-dim="series" onclick="switchStatDim('series')">系列</button>
-          <button class="btn btn-sm btn-outline-secondary" data-dim="grader" onclick="switchStatDim('grader')">评级</button>
-          <button class="btn btn-sm btn-outline-secondary" data-dim="player" onclick="switchStatDim('player')">球员</button>
-        </div>
-        <div id="stats-dim-body" style="max-height:300px;overflow-y:auto;"></div>
-
-        <!-- 涨跌榜（参考 Collectr 的 Trending / Card Ladder 的每日涨跌） -->
-        <div class="row g-2 mt-1">
-          <div class="col-12 col-md-6">
-            <div class="p-2 border border-secondary rounded h-100" style="background:#0b0b0d;">
-              <div class="text-secondary mb-1" style="font-size:0.72rem;">📈 赚最多 Top5（估值 − 成本）</div>
-              <div id="stats-gainers"><div class="text-secondary small">加载中…</div></div>
-            </div>
-          </div>
-          <div class="col-12 col-md-6">
-            <div class="p-2 border border-secondary rounded h-100" style="background:#0b0b0d;">
-              <div class="text-secondary mb-1" style="font-size:0.72rem;">📉 亏最多 Top5</div>
-              <div id="stats-losers"><div class="text-secondary small">加载中…</div></div>
+              <!-- 涨跌榜（参考 Collectr 的 Trending / Card Ladder 的每日涨跌） -->
+              <div class="row g-2 mt-auto pt-1">
+                <div class="col-12 col-md-6">
+                  <div class="p-2 border border-secondary rounded h-100" style="background:#0b0b0d;">
+                    <div class="text-secondary mb-1" style="font-size:0.72rem;">📈 赚最多 Top5（估值 − 成本）</div>
+                    <div id="stats-gainers"><div class="text-secondary small">加载中…</div></div>
+                  </div>
+                </div>
+                <div class="col-12 col-md-6">
+                  <div class="p-2 border border-secondary rounded h-100" style="background:#0b0b0d;">
+                    <div class="text-secondary mb-1" style="font-size:0.72rem;">📉 亏最多 Top5</div>
+                    <div id="stats-losers"><div class="text-secondary small">加载中…</div></div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="d-flex flex-column flex-sm-row flex-wrap gap-2 mb-4">
+    <div class="d-flex flex-column flex-sm-row flex-wrap gap-2 mb-2 align-items-stretch align-items-sm-center">
       <select class="form-select form-select-sm bg-dark text-white border-secondary filter-select" id="filter-sport" onchange="fetchCards()">
         <option value="全部">全部运动</option>
       </select>
@@ -185,6 +177,28 @@
         <option value="newest">最新录入</option>
         <option value="oldest">最早录入</option>
       </select>
+      <div class="input-group input-group-sm flex-grow-1" style="min-width:220px;">
+        <span class="input-group-text bg-dark text-secondary border-secondary">🔍</span>
+        <input type="search" class="form-control bg-dark text-white border-secondary" id="filter-keyword"
+               placeholder="即时搜球员 / 系列 / 卡号 / 编数 / 版别 / 备注（支持空格多词）"
+               oninput="onQuickFilterChange()" onkeydown="if(event.key==='Escape'){clearQuickFilters();}" autocomplete="off">
+        <button type="button" class="btn btn-outline-secondary d-none" id="btn-clear-kw" onclick="clearKeywordOnly()" title="清空搜索词">✕</button>
+      </div>
+    </div>
+
+    <!-- 特征胶囊快筛栏（零网络开销，前端内存毫秒级过滤） -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+      <div class="d-flex flex-wrap gap-1" id="vault-quick-pills" role="group" aria-label="特征快捷筛选">
+        <button type="button" class="btn btn-sm btn-warning py-0 px-2" style="font-size:0.75rem;" data-pill="all" onclick="setQuickPill('all')">全部 <span class="opacity-75" id="pill-cnt-all"></span></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.75rem;" data-pill="auto" onclick="setQuickPill('auto')">✍️ 签字 <span class="opacity-75" id="pill-cnt-auto"></span></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.75rem;" data-pill="rc" onclick="setQuickPill('rc')">🌟 新秀RC <span class="opacity-75" id="pill-cnt-rc"></span></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.75rem;" data-pill="serial" onclick="setQuickPill('serial')">🔢 带编限量 <span class="opacity-75" id="pill-cnt-serial"></span></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.75rem;" data-pill="graded" onclick="setQuickPill('graded')">💎 评级壳 <span class="opacity-75" id="pill-cnt-graded"></span></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.75rem;" data-pill="raw" onclick="setQuickPill('raw')">🌱 裸卡 <span class="opacity-75" id="pill-cnt-raw"></span></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.75rem;" data-pill="verified" onclick="setQuickPill('verified')">🔒 已核验 <span class="opacity-75" id="pill-cnt-verified"></span></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.75rem;" data-pill="unpriced" onclick="setQuickPill('unpriced')">⚠️ 待核验/样本不足 <span class="opacity-75" id="pill-cnt-unpriced"></span></button>
+      </div>
+      <div class="small text-info d-none" id="vault-filter-summary" style="font-size:0.76rem;"></div>
     </div>
 
     <!-- 行情新鲜度提示。没有行情时这一段整体隐藏，不留空行占位。 -->
@@ -407,6 +421,61 @@
                 <label class="form-label small">买入成本 (RMB)</label>
                 <input type="number" step="0.1" class="form-control bg-dark text-white border-secondary" name="cost_price" id="e-cost" value="0">
               </div>
+              <!-- 单弹窗全属性编辑：卡号 / 平行版别 / 评级 / 特征标签（保存时联动 /grade-info 一次落库） -->
+              <div class="col-12">
+                <div class="edit-spec-box">
+                  <div class="row g-2 align-items-end">
+                    <div class="col-6 col-md-3">
+                      <label class="form-label small text-secondary mb-1" for="e-card_number">卡号 (#)</label>
+                      <input type="text" class="form-control form-control-sm bg-dark text-white border-secondary" id="e-card_number" placeholder="如 136 / SO-AD">
+                    </div>
+                    <div class="col-6 col-md-4">
+                      <label class="form-label small text-secondary mb-1" for="e-parallel">平行版别</label>
+                      <input type="text" class="form-control form-control-sm bg-dark text-white border-secondary" id="e-parallel" list="parallel-options" placeholder="如 base / Silver Prizm / Gold" autocomplete="off">
+                    </div>
+                    <div class="col-6 col-md-3">
+                      <label class="form-label small text-secondary mb-1" for="e-grader">评级公司</label>
+                      <select class="form-select form-select-sm bg-dark text-white border-secondary" id="e-grader">
+                        <option value="">裸卡 (RAW)</option>
+                        <option value="PSA">PSA</option>
+                        <option value="BGS">BGS</option>
+                        <option value="SGC">SGC</option>
+                        <option value="CGC">CGC</option>
+                        <option value="ACE">ACE</option>
+                        <option value="GMA">GMA</option>
+                        <option value="PCG">PCG</option>
+                        <option value="CCIC">CCIC</option>
+                      </select>
+                    </div>
+                    <div class="col-6 col-md-2">
+                      <label class="form-label small text-secondary mb-1" for="e-grade_score">评级分数</label>
+                      <input type="number" step="0.5" min="0" max="10" class="form-control form-control-sm bg-dark text-white border-secondary" id="e-grade_score" placeholder="10">
+                    </div>
+                  </div>
+                  <div class="row g-2 align-items-center mt-1">
+                    <div class="col-12 col-md-4">
+                      <label class="form-label small text-secondary mb-1" for="e-marketplace">来源市场</label>
+                      <input type="text" class="form-control form-control-sm bg-dark text-white border-secondary" id="e-marketplace" placeholder="卡淘 / eBay / 拆卡">
+                    </div>
+                    <div class="col-12 col-md-8">
+                      <div class="d-flex gap-3 flex-wrap pt-md-3">
+                        <div class="form-check form-switch mb-0">
+                          <input class="form-check-input" type="checkbox" role="switch" id="e-is_rookie">
+                          <label class="form-check-label small" for="e-is_rookie">🌟 Rookie 新秀</label>
+                        </div>
+                        <div class="form-check form-switch mb-0">
+                          <input class="form-check-input" type="checkbox" role="switch" id="e-is_auto">
+                          <label class="form-check-label small" for="e-is_auto">✍️ Auto 签字</label>
+                        </div>
+                        <div class="form-check form-switch mb-0">
+                          <input class="form-check-input" type="checkbox" role="switch" id="e-is_patch">
+                          <label class="form-check-label small" for="e-is_patch">👕 Patch 物料</label>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
               <div class="col-12 col-md-4">
                 <label class="form-label small">状态</label>
                 <select class="form-select bg-dark text-white border-secondary" name="status" id="e-status">
@@ -526,12 +595,14 @@
 
           <div class="row g-3 mt-0" id="detail-fields"></div>
 
-          <!-- 评级与特征标签（v2.1）：PSA 10 与同款裸卡常有数倍价差，
-               估值时必须能区分，否则算出来的公允价等于没算。 -->
-          <div class="mt-3 p-2 border border-secondary rounded" id="detail-grade-box">
+          <!-- 评级与特征标签快捷框：默认收起回归高级展柜，点详情属性旁「⚙️ 快捷改标」可按需展开 -->
+          <div class="mt-3 p-2 border border-secondary rounded d-none" id="detail-grade-box" style="background:rgba(255,255,255,.025);">
             <div class="d-flex justify-content-between align-items-center mb-2">
-              <span class="detail-label mb-0">评级 · 版别 · 标签</span>
-              <span class="text-secondary" style="font-size:0.68rem;" id="grade-save-hint"></span>
+              <span class="detail-label mb-0">⚙️ 快捷改标 · 评级 / 版别 / 标签</span>
+              <div class="d-flex align-items-center gap-2">
+                <span class="text-secondary" style="font-size:0.68rem;" id="grade-save-hint"></span>
+                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.68rem;" onclick="toggleDetailGradeBox(false)">收起 ▴</button>
+              </div>
             </div>
             <div class="row g-2 align-items-end">
               <div class="col-6 col-md-2">
@@ -551,16 +622,9 @@
                 <input type="number" step="0.5" min="0" max="10" class="form-control form-control-sm bg-dark text-white border-secondary" id="detail-grade-score" placeholder="10">
               </div>
               <div class="col-12 col-md-3">
-                <label class="form-label small text-secondary mb-1">版别 <span class="text-warning" style="font-size:0.65rem;">影响估值口径</span></label>
-                <select class="form-select form-select-sm bg-dark text-white border-secondary" id="detail-parallel">
-                  <option value="">未标注</option>
-                  <option value="base">base 普卡</option>
-                  <option value="serialized">有编号（非 base）</option>
-                  <option value="refractor">折射 Refractor</option>
-                  <option value="silver">银折 Silver</option>
-                  <option value="gold">金折 Gold</option>
-                  <option value="prizm">Prizm / 其它颜色</option>
-                </select>
+                <label class="form-label small text-secondary mb-1">版别 <span class="text-warning" style="font-size:0.65rem;">支持手填与联想</span></label>
+                <input type="text" class="form-control form-control-sm bg-dark text-white border-secondary" id="detail-parallel" list="parallel-options" placeholder="如 base / Silver / True Blue Refractor" autocomplete="off">
+                <datalist id="parallel-options"></datalist>
               </div>
               <div class="col-6 col-md-2">
                 <label class="form-label small text-secondary mb-1">卡号</label>
@@ -624,27 +688,35 @@
           <!-- 市场行情：雷达按 search_query 抓回来的同款成交/在拍样本。
                **这里展示的一切都不会自动改估值**，采纳必须点按钮。 -->
           <div class="mt-3">
-            <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
-              <span class="detail-label">市场行情</span>
-              <span class="text-secondary" style="font-size:0.66rem;" id="detail-archive-hint"></span>
+            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
               <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="detail-label mb-0">市场行情</span>
+                <span class="d-inline-flex align-items-center gap-1 flex-wrap" id="detail-ext-comp-links">
+                  <a href="javascript:void(0)" class="badge text-decoration-none bg-dark border border-info text-info py-1 px-2" onclick="openExternalComp('130point')" title="自动复制英文查价词并打开 130point 查全球实售（含 Best Offer 议价成交）">🌐 130point 实售</a>
+                  <a href="javascript:void(0)" class="badge text-decoration-none bg-dark border border-primary text-primary py-1 px-2" onclick="openExternalComp('ebay')" title="用英文标准词一键打开 eBay Sold 海外最近已售成交列表">🌐 eBay Sold</a>
+                  <a href="javascript:void(0)" class="badge text-decoration-none bg-dark border border-warning text-warning py-1 px-2" onclick="openExternalComp('cardhobby')" title="自动复制英文查价词并打开卡淘市场搜索同款">🔎 卡淘搜同款</a>
+                </span>
+                <span class="text-secondary" style="font-size:0.66rem;" id="detail-archive-hint"></span>
+              </div>
+              <div class="d-flex align-items-center gap-2 flex-wrap flex-grow-1 justify-content-md-end">
                 <input type="text" class="form-control form-control-sm bg-dark text-white border-secondary"
-                       id="detail-search-query" placeholder="搜索关键词（留空自动生成）" aria-label="库存行情搜索词">
-                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="saveSearchQuery()">保存关键词</button>
-                <button type="button" class="btn btn-sm btn-outline-info fw-bold" id="detail-fmv-btn" onclick="fetchCardValuation()">⚡ 智能估值 (FMV)</button>
-                <button type="button" class="btn btn-sm btn-outline-info" onclick="revalueCard(this)">🔄 重新估值</button>
-                <button type="button" class="btn btn-sm btn-outline-primary" onclick="revalueCard(this, true)" title="用多个搜索词合并结果，能找到排序靠后的高价成交，但更慢">🔎 深度估值</button>
-                <button type="button" class="btn btn-sm btn-outline-warning" onclick="createAlertForCard()">🔔 设提醒</button>
-                <button type="button" class="btn btn-sm btn-outline-success" onclick="addManualSale()">📝 补录成交</button>
-                <button type="button" class="btn btn-sm btn-warning fw-bold d-none" id="detail-adopt-btn" onclick="adoptQuote()">⚡ 采纳为当前估值</button>
+                       style="min-width:240px; max-width:420px; flex:1 1 240px;"
+                       id="detail-search-query" placeholder="英文标准查价词（留空保存自动生成英文词）" aria-label="库存行情搜索词">
+                <button type="button" class="btn btn-sm btn-outline-light" onclick="rebuildEnglishQuery()" title="按卡面年份+系列+英文名+特卡/版别+卡号+编数生成标准英文查价词并保存">🔤 英文词</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="saveSearchQuery()">保存</button>
+                <button type="button" class="btn btn-sm btn-outline-info fw-bold d-none" id="detail-fmv-btn" onclick="fetchCardValuation()">⚡ 智能估值 (FMV)</button>
+                <button type="button" class="btn btn-sm btn-outline-info fw-bold" id="detail-revalue-btn" onclick="revalueCard(this, true)" title="多词高召回检索同款已售成交并刷新估值">🔄 刷新同款估值</button>
+                <button type="button" class="btn btn-sm btn-warning fw-bold d-none" id="detail-adopt-btn" onclick="adoptQuote()">⚡ 采纳</button>
+                <button type="button" class="btn btn-sm btn-outline-success fw-bold" onclick="openImport130Modal()" title="支持粘贴 130point 海外成交、$美元+eBay链接或手动补录人民币成交">🌐 补录 / 130point</button>
+                <button type="button" class="btn btn-sm btn-outline-warning" onclick="createAlertForCard()">🔔 提醒</button>
 <!-- V1-PRICING-VERIFY-BTN -->
                 <button type="button" class="btn btn-sm btn-outline-success fw-bold" id="detail-verify-btn" onclick="verifyCurrentCard()" title="保持当前人工估值不变，打标锁定">✅ 确认无误</button>
               </div>
             </div>
             <!-- 单卡价格走势折线图容器 (Historical Trend) -->
             
-            <!-- 💎 估值双态盒：命中同款 -> 最近同款成交；未命中 -> 保留人工估值 -->
-            <div class="val-state" id="detail-fmv-box">
+            <!-- 💎 估值双态盒（已下线 8091 粗算均值，保留 DOM ID 兼容） -->
+            <div class="val-state d-none" id="detail-fmv-box">
               <div class="val-kicker">
                 <span class="val-dot"></span>
                 <span id="val-state-label">估值待刷新</span>
@@ -1811,10 +1883,9 @@
       const buy = resolveBuyPrice(json);
       if (buy !== null && setNumberField('in-cost', buy)) filled.push('买入成本');
 
-      // 9. 卡淘专属搜索词：Search_Query_CN 优先，其次通用 Search_Query。
-      //    这里填了就直连 checklists 校准过的标准词——后端只在字段为空时才自动拼。
-      const searchQuery = showText(json.Search_Query_CN) || showText(json.Search_Query);
-      if (setField('in-search_query', searchQuery)) filled.push('搜索词');
+      // 9. 标准查价搜索词：优先采用全平台通用的英文标准词 Search_Query_EN，其次通用 Search_Query / Search_Query_CN。
+      const searchQuery = showText(json.Search_Query_EN) || showText(json.Search_Query) || showText(json.Search_Query_CN);
+      if (setField('in-search_query', searchQuery)) filled.push('英文搜索词');
 
       // 10. Checklist 锚点三件套。页面有对应输入框才填，没有就静默跳过。
       const cardNumber = showText(meta.card_number) || showText(json.Card_Number);
@@ -2083,12 +2154,16 @@
       if (qInput) qInput.value = card.search_query || '';
 
       const q = card.market_quote;
+      const chHint = (card.cardhobby_queries && card.cardhobby_queries.length)
+        ? ('卡淘靶心召回词：<b>' + esc(card.cardhobby_queries.slice(0, 3).join(' ｜ ')) + '</b>')
+        : ('海外英文标准词：<b>' + esc(card.search_query || '（未生成）') + '</b>');
       if (!q || !((q.latest_rmb || q.median_rmb) > 0)) {
         if (adopt) adopt.classList.add('d-none');
         body.innerHTML = '<div class="market-empty">' +
-          '还没有这张卡的<b>成交</b>记录。搜索词：<b>' + esc(card.search_query || '（未生成）') + '</b><br>' +
-          '行情只统计已成交的拍品（不用在拍现价）。点右上角「🔄 刷新库存行情」让雷达查一次；' +
-          '若仍为空，说明近 90 天没有同款成交，可把搜索词改宽一点再刷新。</div>';
+          '卡淘近期暂无 1:1 严格同款成交记录（已保留人工估值 <b>¥' + money(Number(card.est_raw_price || 0)) + '</b>，绝不混入异版或普卡价）。<br>' +
+          '<span class="small text-secondary">' + chHint + ' · 点上方「🔄 刷新同款估值」可立即重新多路检索卡淘成交；海外稀缺卡建议点左上角「🌐 130point 实售」查全球成交。</span>' +
+          '<div id="detail-market-split" class="small mt-2 text-secondary"></div></div>';
+        renderCompSplit(card.card_id);
         return;
       }
 
@@ -2097,12 +2172,22 @@
       const win = q.window_days || 0;
       let head = '';
       if (q.latest_rmb) {
-        // 铁律口径：只报「最近同款成交」的价格与成交时间
-        head += '最近同款成交 <b>¥' + money(q.latest_rmb) + '</b>' +
+        const latestUsdBadge = (q.latest_market === 'ebay' && q.latest_usd > 0)
+          ? (' <span class="badge bg-primary bg-opacity-25 text-info border border-info ms-1">eBay $' + Number(q.latest_usd).toLocaleString() + '</span>')
+          : '';
+        head += '最近同款成交 <b>¥' + money(q.latest_rmb) + '</b>' + latestUsdBadge +
                 (q.latest_closed ? '（成交时间：' + q.latest_closed + '）' : '') +
-                ' · ' + q.sample_count + ' 笔同款成交（近 ' + (win || 90) + ' 天）';
+                ' · 共 ' + q.sample_count + ' 笔同款成交';
       } else {
         head += '无同款成交记录 · 保留人工估值 <b>¥' + money(cur) + '</b>';
+      }
+      if (q.cn_count > 0 && q.ebay_count > 0) {
+        const diffPct = q.cn_median_rmb > 0 ? Math.round((q.ebay_median_rmb / q.cn_median_rmb - 1) * 100) : 0;
+        head += '<div class="mt-1"><span class="badge bg-warning bg-opacity-10 text-warning border border-warning me-1">🇨🇳 卡淘中位 ¥' + money(q.cn_median_rmb) + '（' + q.cn_count + '笔）</span>' +
+                '<span class="badge bg-primary bg-opacity-10 text-info border border-info me-1">🌐 eBay 中位 $' + Number(q.ebay_median_usd || 0).toLocaleString() + ' ≈ ¥' + money(q.ebay_median_rmb) + '（' + q.ebay_count + '笔）</span>' +
+                '<span class="text-secondary">海外相对国内 ' + (diffPct >= 0 ? '+' : '') + diffPct + '%</span></div>';
+      } else if (q.ebay_count > 0 && !q.cn_count) {
+        head += ' · <span class="badge bg-primary bg-opacity-25 text-info border border-info">🌐 海外 130point/eBay 实盘（中位 $' + Number(q.ebay_median_usd || 0).toLocaleString() + '）</span>';
       }
       if (q.latest_outlier) {
         head += ' · <span class="text-warning">这一笔与其它同款成交偏差较大，已标存疑，建议人工复核</span>';
@@ -2123,10 +2208,17 @@
 
       const samples = (q.samples || []).map(function (s) {
         const title = esc(String(s.title || '（无标题）'));
+        const isEbay = (s.market === 'ebay' || s.currency === 'USD');
+        const srcBadge = isEbay
+          ? '<span class="badge bg-primary bg-opacity-25 text-info border border-info me-1" style="font-size:0.65rem;">eBay' +
+            (s.orig_price > 0 ? (' $' + Number(s.orig_price).toLocaleString()) : '') +
+            (s.sale_type === 'best_offer' ? ' · 议价' : '') + '</span>'
+          : (s.market === 'manual'
+              ? '<span class="badge bg-secondary bg-opacity-25 text-light border border-secondary me-1" style="font-size:0.65rem;">补录</span>'
+              : '<span class="badge bg-warning bg-opacity-10 text-warning border border-warning me-1" style="font-size:0.65rem;">卡淘</span>');
         const price = '¥' + money(s.price);
-        // 样本现在全是**已成交**记录；带上成交日期，用户才能判断"这个价是多久以前的"
         const tag = s.closed_str ? ('成交 ' + s.closed_str) : '成交';
-        const inner = '<span>' + title + ' <span class="text-secondary">· ' + tag + '</span></span>' +
+        const inner = '<span>' + srcBadge + title + ' <span class="text-secondary">· ' + tag + '</span></span>' +
                       '<span class="market-sample-price">' + price + '</span>';
         return s.url
           ? '<a class="market-sample" href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + inner + '</a>'
@@ -2134,9 +2226,37 @@
       }).join('');
 
       body.innerHTML = '<div class="' + (trend.cls === 'quote-up' ? 'text-danger' : trend.cls === 'quote-down' ? 'text-success' : 'text-secondary') +
-                       ' small mb-1">' + head + '</div>' + (samples || '');
+                       ' small mb-1">' + head + '</div>' +
+                       '<div id="detail-market-split" class="small mt-1 mb-2 text-secondary"></div>' +
+                       (samples || '');
       if (adopt) adopt.classList.remove('d-none');
+      renderCompSplit(card.card_id);
       renderDetailPriceChart(card.card_id);
+    }
+
+    async function renderCompSplit(cardId) {
+      const box = document.getElementById('detail-market-split');
+      if (!box || !cardId) return;
+      try {
+        const r = await fetch('/api/pricing/comp-samples?card_id=' + encodeURIComponent(cardId) + '&limit=30', { cache: 'no-store' });
+        if (!r.ok) { box.textContent = ''; return; }
+        const d = await r.json();
+        const id = d.identity || {};
+        const qs = (d.cardhobby_queries || []).slice(0, 3);
+        const idParts = [];
+        if (id.insert) idParts.push('子系列=' + esc(String(id.insert)));
+        else idParts.push('正卡Base');
+        if (id.parallel_group) idParts.push('版别=' + esc(String(id.parallel_group)));
+        if (id.denom) idParts.push('限量=/' + id.denom);
+        if (id.card_number) idParts.push('#' + esc(String(id.card_number)));
+        let html = '<span class="badge bg-success bg-opacity-25 text-success border border-success me-1">✓ 严格同款 ' + (d.same_count || 0) + ' 笔</span>' +
+                   '<span class="text-secondary">已拦截同球员异特卡/异纹理干扰 <b>' + (d.related_count || 0) + '</b> 笔</span>' +
+                   ' · <span class="text-info">身份锁：' + idParts.join(' · ') + '</span>';
+        if (qs.length) {
+          html += ' · <span class="text-secondary">卡淘词：' + esc(qs.join(' / ')) + '</span>';
+        }
+        box.innerHTML = html;
+      } catch (e) { box.textContent = ''; }
     }
 
     let detailChartInstance = null;
@@ -2245,6 +2365,165 @@
       }
     }
 
+    function _foldLatin(str) {
+      const s = String(str || '');
+      try { return s.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { return s; }
+    }
+
+    function buildClientEnglishQuery(card) {
+      if (!card) return '';
+      const ysRaw = String(card.year_set || '');
+      const isDomesticCn = /中国体育|奇卡|卡游|杰卡|睿卡|中职篮|中超/.test(ysRaw);
+      let numClean = String(card.card_number || '').trim().replace(/^#+/, '');
+      if (numClean === '1/1' || /^1\s*of\s*1$/i.test(numClean)) numClean = '';
+
+      let denom = '';
+      const serStr = String(card.serial || '').trim();
+      if (/one\s*of\s*one|1\s*of\s*1|\b1\s*\/\s*1\b/i.test(serStr)) {
+        denom = '1/1';
+      } else {
+        const sm = serStr.match(/\/\s*(\d{1,4})|(\d{1,4})\s*编/);
+        if (sm) {
+          const d = parseInt(sm[1] || sm[2], 10);
+          if (d > 1 && !(d >= 1900 && d <= 2099)) denom = '/' + d;
+        }
+      }
+
+      if (isDomesticCn) {
+        const pCn = String(card.player || '').replace(/[（(][^）)]*[）)]/g, '').trim() || String(card.player || '').trim();
+        return [ysRaw.trim(), pCn, numClean, denom].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+      }
+
+      // 国际卡：组装 Year + Series(EN) + Player(EN) + Subset/CardType(EN) + Parallel(EN) + Card# + /Denom + Slab
+      let serEn = _foldLatin(ysRaw)
+        .replace(/[\u4e00-\u9fff（）()【】\[\]]+/g, ' ')
+        .replace(/\b(?:Flagship|Trading\s+Cards?|Cards?)\b/gi, ' ')
+        .replace(/\s+/g, ' ').trim();
+
+      let plyEn = '';
+      const pm = String(card.player || '').match(/[（(]([^）)]*[A-Za-z][^）)]*)[）)]/);
+      const pTarget = pm ? pm[1] : String(card.player || '');
+      const pWords = _foldLatin(pTarget).match(/[A-Za-z][A-Za-z'.\-]*/g) || [];
+      plyEn = pWords.slice(0, 6).map(function (w) {
+        return /^(jr|sr|ii|iii)\.$/i.test(w) ? w.replace(/\.$/, '') : w;
+      }).join(' ');
+
+      let ctEn = _foldLatin(card.card_type || '')
+        .replace(/\([^)]*(?:1:\d+|Hobby|SSP|Case\s*Hit|On-Card|Artist:|Club\s*King|GEM\s*MINT|MINT)[^)]*\)/gi, ' ')
+        .replace(/[\u4e00-\u9fff（）()【】\[\]]+/g, ' ')
+        .replace(/\b\d{1,4}\s*\/\s*\d{1,4}\b|\/\s*\d{1,4}\b|\b1\s*of\s*1\b/gi, ' ')
+        .replace(/#\s*[A-Za-z0-9\-]+/g, ' ')
+        .replace(/\b(?:PSA|BGS|SGC|CGC|PCG|ACE)\s*\d+(?:\.\d+)?\b/gi, ' ');
+      const ctParts = ctEn.split(/[\s\-–—\/|,:]+/).filter(function (w) {
+        return w && !/^(base|card|insert|ssp|case|hit|on|gem|mint)$/i.test(w);
+      }).slice(0, 6);
+
+      const parMap = {
+        refractor: 'Refractor', silver: 'Silver Prizm', gold: 'Gold', pink: 'Pink',
+        blue: 'Blue', purple: 'Purple', green: 'Green', red: 'Red', orange: 'Orange',
+        black: 'Black', aqua: 'Aqua', prizm: 'Silver Prizm', sapphire: 'Sapphire',
+        platinum: 'Platinum', blue_porcelain: 'Porcelain', sketch: 'Sketch', booklet: 'Booklet'
+      };
+      let parRaw = _foldLatin(card.parallel || '')
+        .replace(/[（(][^）)]*[）)]/g, ' ')
+        .replace(/[\u4e00-\u9fff]+/g, ' ')
+        .replace(/\b\d{1,4}\s*\/\s*\d{1,4}\b|\/\s*\d{1,4}\b/g, ' ')
+        .replace(/\s+/g, ' ').trim();
+      let parEn = '';
+      if (parRaw && !/^(base|serialized|base insert|base case hit|none)$/i.test(parRaw)) {
+        parEn = parMap[parRaw.toLowerCase()] || parRaw.replace(/^base\s+/i, '').trim();
+      }
+
+      let query = [serEn, plyEn].filter(Boolean).join(' ');
+      const seen = {};
+      (query.toLowerCase().match(/[a-z0-9]+/g) || []).forEach(function (t) { seen[t] = true; });
+      function appendDedup(text) {
+        if (!text) return;
+        String(text).split(/\s+/).forEach(function (tok) {
+          const subs = tok.toLowerCase().match(/[a-z0-9]+/g) || [];
+          if (!subs.length) return;
+          if (subs.every(function (s) { return !!seen[s]; })) return;
+          query = (query + ' ' + tok).trim();
+          subs.forEach(function (s) { seen[s] = true; });
+        });
+      }
+      appendDedup(ctParts.join(' '));
+      appendDedup(parEn);
+      if (numClean && !new RegExp('(?:^|[\\s#])' + numClean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:\\b|$)', 'i').test(query)) {
+        query = (query + ' ' + numClean).trim();
+      }
+      if (denom && query.indexOf(denom) === -1) {
+        query = (query + ' ' + denom).trim();
+      }
+      const gName = String(card.grader || '').trim().toUpperCase();
+      const gScore = Number(card.grade_score || 0);
+      if (gName && gName !== 'RAW' && gName !== '裸卡' && gScore > 0 && query.toLowerCase().indexOf(gName.toLowerCase()) === -1) {
+        query = (query + ' ' + gName + ' ' + gScore).trim();
+      }
+      return query.replace(/\s+/g, ' ').trim();
+    }
+
+    function _effectiveEnglishCompQuery(card) {
+      const inputEl = document.getElementById('detail-search-query');
+      const cur = (inputEl && inputEl.value.trim()) || (card && card.search_query) || '';
+      const ysRaw = card ? String(card.year_set || '') : '';
+      const isDomesticCn = /中国体育|奇卡|卡游|杰卡|睿卡|中职篮|中超/.test(ysRaw);
+      if (cur && (isDomesticCn || !/[\u4e00-\u9fff]/.test(cur))) return cur;
+      return buildClientEnglishQuery(card) || cur;
+    }
+
+    function openExternalComp(platform) {
+      const card = DETAIL_CID ? CARD_CACHE[DETAIL_CID] : null;
+      if (!card) return false;
+      const q = _effectiveEnglishCompQuery(card);
+      if (!q) { alert('无法生成查价词，请先补充球员与系列信息'); return false; }
+      const inputEl = document.getElementById('detail-search-query');
+      if (inputEl && (!inputEl.value.trim() || (!/中国体育|奇卡|卡游/.test(String(card.year_set || '')) && /[\u4e00-\u9fff]/.test(inputEl.value)))) {
+        inputEl.value = q;
+      }
+      if (platform === 'ebay') {
+        window.open('https://www.ebay.com/sch/i.html?_nkw=' + encodeURIComponent(q) + '&LH_Sold=1&LH_Complete=1&_sop=13', '_blank', 'noopener');
+      } else if (platform === '130point') {
+        copyPlainText(q);
+        if (window.dshToast) window.dshToast('已复制英文查价词：' + q + '（若已装油猴伴侣将自动搜索并可一键回传）');
+        const hash = '#cv_cid=' + encodeURIComponent(DETAIL_CID || '') + '&cv_q=' + encodeURIComponent(q);
+        window.open('https://130point.com/sales/' + hash, '_blank');
+      } else if (platform === 'cardhobby') {
+        const chq = String(card.cardhobby_query || '').trim() || q;
+        copyPlainText(chq);
+        if (window.dshToast) window.dshToast('已复制卡淘精炼词：' + chq);
+        window.open('https://www.cardhobby.com.cn/#/pages/market/search?keyword=' + encodeURIComponent(chq), '_blank', 'noopener');
+      }
+      return false;
+    }
+
+    async function rebuildEnglishQuery() {
+      const cid = DETAIL_CID;
+      const card = cid ? CARD_CACHE[cid] : null;
+      if (!card) return;
+      let q = '';
+      try {
+        const r = await fetch('/api/cards/' + encodeURIComponent(cid) + '/english-query', { method: 'POST' });
+        if (r.ok) {
+          const d = await r.json();
+          if (d && d.search_query) q = d.search_query;
+        }
+      } catch (e) { /* 后端未重启前自动走前端本地生成并调通用保存接口落库 */ }
+      if (!q) {
+        q = buildClientEnglishQuery(card);
+        if (!q) { alert('未能提取出英文信息，请检查卡片名称与系列'); return; }
+        const fd = new FormData();
+        fd.append('search_query', q);
+        const res = await fetch('/api/cards/' + encodeURIComponent(cid) + '/search-query', { method: 'POST', body: fd });
+        if (!res.ok) { alert('保存英文关键词失败'); return; }
+      }
+      card.search_query = q;
+      const qEl = document.getElementById('detail-search-query');
+      if (qEl) qEl.value = q;
+      renderMarket(card);
+      if (window.dshToast) window.dshToast('✅ 已生成并保存标准英文查价词');
+    }
+
     async function saveSearchQuery() {
       const cid = DETAIL_CID;
       const card = CARD_CACHE[cid];
@@ -2259,9 +2538,9 @@
       card.search_query = data.search_query || '';
       document.getElementById('detail-search-query').value = card.search_query;
       renderMarket(card);
-      loadCardAlerts(cardId);
-      loadCardArchive(cardId);
-      loadCardCerts(cardId);
+      loadCardAlerts(cid);
+      loadCardArchive(cid);
+      loadCardCerts(cid);
       alert('搜索词已保存：' + (card.search_query || '（空）') + '\n下次刷新行情时按新词抓取。');
     }
 
@@ -2296,39 +2575,99 @@
     let cachedActiveCards = [];
     let cachedTotalVal = 0;
     const DASHBOARD_COLLAPSED_KEY = 'vault.dashboard.collapsed';
+    const ANALYTICS_DRAWER_KEY = 'vault.analytics.open';
 
-    function initDashboardState() {
-      try {
-        const isCollapsed = window.localStorage.getItem(DASHBOARD_COLLAPSED_KEY) === '1';
-        const content = document.getElementById('dash-content');
-        const btn = document.getElementById('btn-toggle-dash');
-        if (content && btn) {
-          if (isCollapsed) {
-            content.classList.add('d-none');
-            btn.textContent = '展开看板 ▾';
-          } else {
-            content.classList.remove('d-none');
-            btn.textContent = '收起看板 ▴';
-          }
+    function updateHeaderPnlBadge(pnlValue, hasCosted) {
+      const el = document.getElementById('stat-pnl');
+      if (!el) return;
+      if (!hasCosted || pnlValue === null || pnlValue === undefined || !isFinite(Number(pnlValue))) {
+        el.textContent = '--';
+        el.className = 'h5 mb-0 fw-bold is-muted stat-num';
+        return;
+      }
+      const n = Math.round(Number(pnlValue));
+      if (n > 0) {
+        el.textContent = '+¥' + Math.abs(n).toLocaleString();
+        el.className = 'h5 mb-0 fw-bold stat-num ' + GAIN_CLASS;
+      } else if (n < 0) {
+        el.textContent = '-¥' + Math.abs(n).toLocaleString();
+        el.className = 'h5 mb-0 fw-bold stat-num ' + LOSS_CLASS;
+      } else {
+        el.textContent = '¥0';
+        el.className = 'h5 mb-0 fw-bold is-muted stat-num';
+      }
+    }
+
+    function syncHeaderPnlFromCards(cards) {
+      if (!Array.isArray(cards)) return;
+      let costSum = 0;
+      let valSum = 0;
+      let costedCount = 0;
+      cards.forEach(function (c) {
+        if ((c.status || '') === '已售出') return;
+        const cost = Number(c.cost_price || 0);
+        if (isFinite(cost) && cost > 0) {
+          costedCount++;
+          costSum += cost;
+          valSum += Number(c.est_raw_price || 0);
         }
+      });
+      updateHeaderPnlBadge(valSum - costSum, costedCount > 0);
+    }
+
+    function applyAnalyticsDrawerState(open) {
+      const drawer = document.getElementById('vault-analytics-drawer');
+      const btn = document.getElementById('btn-toggle-analytics');
+      if (!drawer) return;
+      drawer.classList.toggle('d-none', !open);
+      if (btn) {
+        btn.textContent = open ? '📊 资产分析 ▴' : '📊 资产分析 ▾';
+        btn.classList.toggle('is-open', !!open);
+      }
+      if (open) {
+        // 确保抽屉内子面板与渐入元素立即可见，并触发 Chart.js 自适应重算尺寸
+        const dashContent = document.getElementById('dash-content');
+        if (dashContent) dashContent.classList.remove('d-none');
+        const statsContent = document.getElementById('stats-content');
+        if (statsContent) statsContent.style.display = '';
+        Array.prototype.forEach.call(drawer.querySelectorAll('.reveal'), function (el) {
+          el.classList.add('is-in');
+        });
+        window.requestAnimationFrame(function () {
+          if (cachedActiveCards && cachedActiveCards.length > 0) {
+            renderDonutChart(cachedActiveCards, cachedTotalVal);
+          } else if (sportChartInstance) {
+            sportChartInstance.resize();
+          }
+        });
+      }
+    }
+
+    function initAnalyticsDrawer() {
+      let open = false;
+      try {
+        open = window.localStorage.getItem(ANALYTICS_DRAWER_KEY) === '1';
+      } catch (e) { open = false; }
+      applyAnalyticsDrawerState(open);
+    }
+
+    function toggleAnalyticsDrawer() {
+      const drawer = document.getElementById('vault-analytics-drawer');
+      if (!drawer) return;
+      const nextOpen = drawer.classList.contains('d-none');
+      applyAnalyticsDrawerState(nextOpen);
+      try {
+        window.localStorage.setItem(ANALYTICS_DRAWER_KEY, nextOpen ? '1' : '0');
       } catch (e) {}
     }
 
-    function toggleDashboard() {
+    function initDashboardState() {
       const content = document.getElementById('dash-content');
-      const btn = document.getElementById('btn-toggle-dash');
-      if (!content || !btn) return;
-      const willCollapse = !content.classList.contains('d-none');
-      if (willCollapse) {
-        content.classList.add('d-none');
-        btn.textContent = '展开看板 ▾';
-      } else {
-        content.classList.remove('d-none');
-        btn.textContent = '收起看板 ▴';
-      }
-      try {
-        window.localStorage.setItem(DASHBOARD_COLLAPSED_KEY, willCollapse ? '1' : '0');
-      } catch (e) {}
+      if (content) content.classList.remove('d-none');
+    }
+
+    function toggleDashboard() {
+      toggleAnalyticsDrawer();
     }
 
     function switchDonutMode(mode) {
@@ -2566,35 +2905,249 @@
       container.innerHTML = html;
     }
 
-    async function fetchCards() {
-      const sport = document.getElementById('filter-sport').value;
-      const status = document.getElementById('filter-status').value;
-      const res = await fetch('/api/cards?sport=' + encodeURIComponent(sport) +
-                              '&status=' + encodeURIComponent(status) +
-                              '&sort=' + encodeURIComponent(sortValue()));
-      const data = await res.json();
+    let ALL_CARDS_LIST = [];
+    let ACTIVE_QUICK_PILL = 'all';
 
-      document.getElementById('stat-count').innerText = money(data.stats.total_count) + ' 张';
-      document.getElementById('stat-val').innerText = '¥' + money(data.stats.total_val);
-      renderMarketStatus(data.market);
-      renderPortfolioDashboard(data.cards, data.market);
+    const DEFAULT_PARALLEL_SUGGESTIONS = [
+      ['base', 'Base 普卡'],
+      ['Refractor', 'Refractor 基础银折'],
+      ['Silver Prizm', 'Silver Prizm 银折'],
+      ['X-Fractor', 'X-Fractor 方格折'],
+      ['Mojo Refractor', 'Mojo 回纹折'],
+      ['Blue Refractor', 'Blue Refractor 蓝折'],
+      ['True Blue Refractor', 'True Blue 正蓝折'],
+      ['Aqua Refractor', 'Aqua 水蓝折'],
+      ['Green Refractor', 'Green Refractor 绿折'],
+      ['Purple Refractor', 'Purple Refractor 紫折'],
+      ['Pink Refractor', 'Pink Refractor 粉折'],
+      ['Gold Refractor', 'Gold Refractor 金折'],
+      ['Gold Wave Refractor', 'Gold Wave 金波浪'],
+      ['Orange Refractor', 'Orange Refractor 橙折'],
+      ['Red Refractor', 'Red Refractor 红折'],
+      ['Black Refractor', 'Black Refractor 黑折'],
+      ['Sapphire', 'Sapphire 蓝宝石折'],
+      ['Cracked Ice', 'Cracked Ice 碎冰折'],
+      ['White Sparkle', 'White Sparkle 白闪'],
+      ['Superfractor', 'Superfractor 1/1 超级折'],
+      ['blue_porcelain', '青花瓷'],
+      ['sketch', 'Sketch 手绘'],
+      ['booklet', 'Booklet 书卡']
+    ];
 
+    function refreshParallelDatalist(cards) {
+      const dl = document.getElementById('parallel-options');
+      if (!dl) return;
+      const seen = {};
+      let html = '';
+      DEFAULT_PARALLEL_SUGGESTIONS.forEach(function (pair) {
+        seen[pair[0].toLowerCase()] = true;
+        html += '<option value="' + esc(pair[0]) + '">' + esc(pair[1]) + '</option>';
+      });
+      (cards || []).forEach(function (c) {
+        const p = String(c.parallel || '').trim();
+        if (p && !seen[p.toLowerCase()]) {
+          seen[p.toLowerCase()] = true;
+          html += '<option value="' + esc(p) + '">库内已有版别</option>';
+        }
+      });
+      dl.innerHTML = html;
+    }
+
+    function _cardIsAuto(c) {
+      if (Number(c.is_auto) === 1) return true;
+      const tk = String(c.tier_key || '').toLowerCase();
+      if (tk.indexOf('s_') === 0 || tk === 'base_auto') return true;
+      const t = String(c.card_type || '') + ' ' + String(c.parallel || '');
+      if (/无签字|非签字|不带签/i.test(t)) return false;
+      return /签字|卡签|亲签|直签|贴纸签|墨迹|\bauto\b|autograph/i.test(t);
+    }
+
+    function _cardIsRc(c) {
+      if (Number(c.is_rookie) === 1) return true;
+      return /\brc\b|rookie|新秀/i.test(String(c.card_type || '') + ' ' + String(c.notes || ''));
+    }
+
+    function _cardHasSerial(c) {
+      const s = String(c.serial || '').trim();
+      if (!s) return false;
+      if (/one\s*of\s*one|1\s*of\s*1|\b1\s*\/\s*1\b/i.test(s)) return true;
+      const m = s.match(/\/\s*(\d{1,4})|(\d{1,4})\s*编/);
+      if (!m) return false;
+      const den = parseInt(m[1] || m[2], 10);
+      return den >= 1 && !(den >= 1900 && den <= 2099);
+    }
+
+    function _cardIsGraded(c) {
+      const g = String(c.grader || '').trim().toUpperCase();
+      return (g !== '' && g !== 'RAW' && g !== '裸卡' && g !== 'NONE') || Number(c.grade_score || 0) > 0;
+    }
+
+    function _cardIsVerified(c) {
+      if (Number(c.is_verified) === 1) return true;
+      if (window.__VAULT_SRC_MAP && window.__VAULT_SRC_MAP[c.card_id]) {
+        return !!window.__VAULT_SRC_MAP[c.card_id].verified;
+      }
+      return false;
+    }
+
+    function _cardMatchPill(c, pill) {
+      if (!pill || pill === 'all') return true;
+      if (pill === 'auto') return _cardIsAuto(c);
+      if (pill === 'rc') return _cardIsRc(c);
+      if (pill === 'serial') return _cardHasSerial(c);
+      if (pill === 'graded') return _cardIsGraded(c);
+      if (pill === 'raw') return !_cardIsGraded(c);
+      if (pill === 'verified') return _cardIsVerified(c);
+      if (pill === 'unpriced') {
+        if (_cardIsVerified(c)) return false;
+        const st = String(c.valuation_status || '');
+        return Number(c.est_raw_price || 0) <= 0 || st === 'insufficient' || st === 'low_confidence';
+      }
+      return true;
+    }
+
+    function _cardMatchKeyword(c, rawKw) {
+      const kw = String(rawKw || '').trim().toLowerCase();
+      if (!kw) return true;
+      const hay = [
+        c.player, c.year_set, c.card_type, c.parallel, c.card_number,
+        c.serial, c.grader, c.grade_score ? String(c.grade_score) : '',
+        c.sport, c.status, c.notes, c.search_query, c.card_id
+      ].join(' ').toLowerCase();
+      const tokens = kw.split(/\s+/).filter(Boolean);
+      for (let i = 0; i < tokens.length; i++) {
+        if (hay.indexOf(tokens[i]) === -1) return false;
+      }
+      return true;
+    }
+
+    function updateQuickPillCounts() {
+      const pills = ['all', 'auto', 'rc', 'serial', 'graded', 'raw', 'verified', 'unpriced'];
+      pills.forEach(function (p) {
+        const el = document.getElementById('pill-cnt-' + p);
+        if (!el) return;
+        const cnt = ALL_CARDS_LIST.filter(function (c) { return _cardMatchPill(c, p); }).length;
+        el.textContent = '(' + cnt + ')';
+      });
+    }
+
+    function setQuickPill(pill) {
+      ACTIVE_QUICK_PILL = pill || 'all';
+      const box = document.getElementById('vault-quick-pills');
+      if (box) {
+        Array.prototype.forEach.call(box.querySelectorAll('[data-pill]'), function (btn) {
+          const active = btn.getAttribute('data-pill') === ACTIVE_QUICK_PILL;
+          btn.className = 'btn btn-sm py-0 px-2 ' + (active ? 'btn-warning fw-bold' : 'btn-outline-secondary');
+        });
+      }
+      renderCardsGrid();
+    }
+
+    function onQuickFilterChange() {
+      const kwEl = document.getElementById('filter-keyword');
+      const clrBtn = document.getElementById('btn-clear-kw');
+      if (clrBtn && kwEl) clrBtn.classList.toggle('d-none', !kwEl.value);
+      renderCardsGrid();
+    }
+
+    function clearKeywordOnly() {
+      const kwEl = document.getElementById('filter-keyword');
+      if (kwEl) kwEl.value = '';
+      onQuickFilterChange();
+      if (kwEl) kwEl.focus();
+    }
+
+    function clearQuickFilters() {
+      const kwEl = document.getElementById('filter-keyword');
+      if (kwEl) kwEl.value = '';
+      const clrBtn = document.getElementById('btn-clear-kw');
+      if (clrBtn) clrBtn.classList.add('d-none');
+      setQuickPill('all');
+    }
+
+    function _extractSerialDenom(c) {
+      const s = String((c && c.serial) || '').trim();
+      if (!s) return 0;
+      if (/one\s*of\s*one|\b1\s*of\s*1\b|\b1\s*\/\s*1\b/i.test(s)) return 1;
+      const m = s.match(/\/\s*(\d{1,4})|\b\d{1,4}\s*of\s*(\d{1,4})\b|(\d{1,4})\s*编/i);
+      if (!m) return 0;
+      const den = parseInt(m[1] || m[2] || m[3], 10);
+      if (!isFinite(den) || den < 1 || (den >= 1900 && den <= 2099)) return 0;
+      return den;
+    }
+
+    function _formatGradeLabel(c) {
+      let g = String((c && c.grader) || '').trim().toUpperCase();
+      if (g === 'RAW' || g === '裸卡' || g === 'NONE') g = '';
+      const sc = Number((c && c.grade_score) || 0);
+      const scTxt = (isFinite(sc) && sc > 0) ? String(sc) : '';
+      if (g && scTxt) return g + ' ' + scTxt;
+      if (g) return g;
+      if (scTxt) return 'GRADE ' + scTxt;
+      return '';
+    }
+
+    function _cardThumbBadgesHtml(c) {
+      const pills = [];
+      if (_cardIsGraded(c)) {
+        const gl = _formatGradeLabel(c);
+        if (gl) pills.push('<span class="spec-pill spec-pill-graded">🏆 ' + esc(gl) + '</span>');
+      } else {
+        const den = _extractSerialDenom(c);
+        if (den === 1) {
+          pills.push('<span class="spec-pill spec-pill-oneofone">✨ 1/1</span>');
+        } else if (den > 1 && den <= 25) {
+          pills.push('<span class="spec-pill spec-pill-lownum">🔥 /' + den + '</span>');
+        }
+      }
+      if (_cardIsAuto(c)) {
+        pills.push('<span class="spec-pill spec-pill-auto">✍️ AUTO</span>');
+      } else if (_cardIsRc(c)) {
+        pills.push('<span class="spec-pill spec-pill-rc">🌟 RC</span>');
+      }
+      return pills.length ? ('<div class="thumb-badges">' + pills.join('') + '</div>') : '';
+    }
+
+    function renderCardsGrid() {
       const grid = document.getElementById('cards-grid');
+      if (!grid) return;
       grid.innerHTML = '';
-      Object.keys(CARD_CACHE).forEach(function (k) { delete CARD_CACHE[k]; });
 
-      // 先并入本批运动再渲染筛选器，这样手填的新分类立刻能在筛选里选到
-      collectSports(data.cards);
-      refreshSportPickers();
-
-      if (!data.cards || data.cards.length === 0) {
+      if (!ALL_CARDS_LIST || ALL_CARDS_LIST.length === 0) {
+        const sumEl0 = document.getElementById('vault-filter-summary');
+        if (sumEl0) sumEl0.classList.add('d-none');
         grid.innerHTML = '<div class="col-12"><div class="text-center text-secondary py-5 border border-secondary rounded-3">' +
           '还没有符合条件的卡片，点上方「＋ 录入新卡」开始建档</div></div>';
         return;
       }
 
-      data.cards.forEach(function (card) {
-        CARD_CACHE[card.card_id] = card;
+      const kwEl = document.getElementById('filter-keyword');
+      const kw = kwEl ? kwEl.value : '';
+      const filtered = ALL_CARDS_LIST.filter(function (c) {
+        return _cardMatchPill(c, ACTIVE_QUICK_PILL) && _cardMatchKeyword(c, kw);
+      });
+
+      const sumEl = document.getElementById('vault-filter-summary');
+      const isFiltering = (ACTIVE_QUICK_PILL !== 'all') || Boolean(String(kw || '').trim());
+      if (sumEl) {
+        if (isFiltering) {
+          const subVal = filtered.reduce(function (acc, c) { return acc + Number(c.est_raw_price || 0); }, 0);
+          sumEl.innerHTML = '命中 <b>' + filtered.length + '</b> / ' + ALL_CARDS_LIST.length +
+            ' 张 · 筛选估值合计 <b class="text-success">¥' + money(subVal) + '</b>' +
+            ' · <a href="javascript:void(0)" class="text-warning text-decoration-none" onclick="clearQuickFilters()">重置</a>';
+          sumEl.classList.remove('d-none');
+        } else {
+          sumEl.classList.add('d-none');
+        }
+      }
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '<div class="col-12"><div class="text-center text-secondary py-5 border border-secondary rounded-3">' +
+          '没有匹配当前搜索词或特征标签的卡片 · <a href="javascript:void(0)" class="text-warning" onclick="clearQuickFilters()">点击重置筛选</a></div></div>';
+        return;
+      }
+
+      filtered.forEach(function (card) {
         const img = card.img_front ? imageUrl(card.img_front, card)
                                    : 'https://placehold.co/400x560/1e293b/white?text=No+Photo';
         const cid = esc(card.card_id);
@@ -2610,6 +3163,7 @@
                ' onclick="openDetail(\'' + cid + '\')"' +
                ' onkeydown="cardKeydown(event, \'' + cid + '\')">' +
             '<div class="thumb-wrap">' +
+              _cardThumbBadgesHtml(card) +
               '<img src="' + esc(img) + '" class="card-thumb" alt="' + esc(player) + '" loading="lazy">' +
               '<span class="thumb-hint">🔍 查看详情</span>' +
             '</div>' +
@@ -2648,6 +3202,40 @@
           '</div>';
         grid.appendChild(col);
       });
+
+      if (typeof window.decorateVaultPricing === 'function') {
+        window.decorateVaultPricing();
+      }
+    }
+
+    async function fetchCards() {
+      const sport = document.getElementById('filter-sport').value;
+      const status = document.getElementById('filter-status').value;
+      const res = await fetch('/api/cards?sport=' + encodeURIComponent(sport) +
+                              '&status=' + encodeURIComponent(status) +
+                              '&sort=' + encodeURIComponent(sortValue()));
+      const data = await res.json();
+
+      document.getElementById('stat-count').innerText = money(data.stats.total_count) + ' 张';
+      document.getElementById('stat-val').innerText = '¥' + money(data.stats.total_val);
+      renderMarketStatus(data.market);
+      renderPortfolioDashboard(data.cards, data.market);
+
+      Object.keys(CARD_CACHE).forEach(function (k) { delete CARD_CACHE[k]; });
+      ALL_CARDS_LIST = data.cards || [];
+      ALL_CARDS_LIST.forEach(function (card) {
+        CARD_CACHE[card.card_id] = card;
+      });
+      if (sport === '全部' && status === '全部') {
+        syncHeaderPnlFromCards(ALL_CARDS_LIST);
+      }
+
+      // 先并入本批运动与版别再渲染筛选器，这样手填的新分类/版别立刻能在联想里选到
+      collectSports(ALL_CARDS_LIST);
+      refreshSportPickers();
+      refreshParallelDatalist(ALL_CARDS_LIST);
+      updateQuickPillCounts();
+      renderCardsGrid();
     }
 
     async function submitCard() {
@@ -2833,35 +3421,68 @@
       }
     }
 
+    function toggleDetailGradeBox(forceOpen) {
+      const box = document.getElementById('detail-grade-box');
+      if (!box) return;
+      const willOpen = typeof forceOpen === 'boolean' ? forceOpen : box.classList.contains('d-none');
+      box.classList.toggle('d-none', !willOpen);
+      const btn = document.getElementById('btn-toggle-grade-box');
+      if (btn) btn.textContent = willOpen ? '▴ 收起改标' : '⚙️ 快捷改标';
+    }
+
     function detailFieldsHtml(card) {
+      const numRaw = showText(card.card_number);
+      const cardNumDisplay = numRaw ? ('#' + numRaw.replace(/^#+/, '')) : '—';
+      const parallelDisplay = showText(card.parallel) || '—';
+
+      let gradeBadgeHtml = '';
+      if (_cardIsGraded(card)) {
+        const gl = _formatGradeLabel(card) || '已评级';
+        gradeBadgeHtml = '<span class="spec-pill spec-pill-graded">🏆 ' + esc(gl) + '</span>';
+      } else {
+        gradeBadgeHtml = '<span class="chip chip-sport">裸卡 RAW</span>';
+      }
+      gradeBadgeHtml += ' <button type="button" class="btn btn-sm btn-outline-secondary btn-quick-grade ms-1" id="btn-toggle-grade-box" onclick="toggleDetailGradeBox()">⚙️ 快捷改标</button>';
+
+      const featChips = [];
+      if (_cardIsRc(card)) featChips.push('<span class="chip chip-warn">🌟 RC</span>');
+      if (_cardIsAuto(card)) featChips.push('<span class="chip chip-info">✍️ Auto</span>');
+      if (Number(card.is_patch) === 1) featChips.push('<span class="chip chip-sport">👕 Patch</span>');
+      const featHtml = featChips.length ? ('<span class="d-inline-flex flex-wrap gap-1">' + featChips.join('') + '</span>') : '—';
+
       const rows = [
-        ['运动分类', showText(card.sport) || '—', ''],
-        ['球员', showText(card.player) || '—', ''],
-        ['年份与系列', showText(card.year_set) || '—', ''],
-        ['版型 / 属性', showText(card.card_type) || '—', ''],
-        ['限量编号', showText(card.serial) || '—', ''],
-        ['当前估值', '¥' + money(card.est_raw_price), 'text-success']
+        ['运动分类', showText(card.sport) || '—', '', false],
+        ['球员', showText(card.player) || '—', '', false],
+        ['年份与系列', showText(card.year_set) || '—', '', false],
+        ['版型 / 属性', showText(card.card_type) || '—', '', false],
+        ['卡号', cardNumDisplay, '', false],
+        ['平行版别', parallelDisplay, 'text-info', false],
+        ['限量编号', showText(card.serial) || '—', 'text-warning', false],
+        ['评级状态', gradeBadgeHtml, 'd-flex align-items-center flex-wrap gap-1', true],
+        ['特征徽章', featHtml, '', !!featChips.length],
+        ['当前估值', '¥' + money(card.est_raw_price), 'text-success fw-bold', false]
       ];
 
       const p = pnlInfo(card);
       if (p) {
-        rows.push(['买入成本', '¥' + money(p.cost), '']);
+        rows.push(['买入成本', '¥' + money(p.cost), '', false]);
         const cls = p.diff > 0 ? GAIN_CLASS : (p.diff < 0 ? LOSS_CLASS : '');
         const sign = p.diff > 0 ? '+' : '';
-        rows.push(['盈亏', sign + money(p.diff) + '（' + sign + p.pct.toFixed(1) + '%）', cls]);
+        rows.push(['盈亏', sign + money(p.diff) + '（' + sign + p.pct.toFixed(1) + '%）', cls, false]);
       } else {
-        rows.push(['买入成本', '—', '']);
+        rows.push(['买入成本', '—', '', false]);
       }
 
-      rows.push(['状态', showText(card.status) || '—', '']);
-      rows.push(['建档时间', fmtLocal(card.created_at) || '—', '']);
-      rows.push(['最后更新', fmtLocal(card.updated_at || card.created_at) || '—', '']);
-      rows.push(['卡片 ID', showText(card.card_id) || '—', '']);
+      const mkt = showText(card.marketplace);
+      if (mkt) rows.push(['来源市场', mkt, '', false]);
+      rows.push(['状态', showText(card.status) || '—', '', false]);
+      rows.push(['最后更新', fmtLocal(card.updated_at || card.created_at) || '—', '', false]);
+      rows.push(['卡片 ID', showText(card.card_id) || '—', '', false]);
 
       return rows.map(function (row) {
         return '<div class="col-6 col-md-4">' +
                  '<div class="detail-label">' + esc(row[0]) + '</div>' +
-                 '<div class="detail-value ' + row[2] + '">' + esc(row[1]) + '</div>' +
+                 '<div class="detail-value ' + row[2] + '">' + (row[3] ? row[1] : esc(row[1])) + '</div>' +
                '</div>';
       }).join('');
     }
@@ -2904,8 +3525,16 @@
       document.getElementById('detail-images').className =
         (hasFront || hasBack) ? 'row g-3' : 'row g-3 d-none';
 
+      // 默认收起快捷改标框并确保旧 8091 FMV 盒隐藏
+      const fmvBox = document.getElementById('detail-fmv-box');
+      if (fmvBox) { fmvBox.classList.add('d-none'); fmvBox.classList.remove('is-shown'); fmvBox.style.display = ''; }
+      toggleDetailGradeBox(false);
       document.getElementById('detail-fields').innerHTML = detailFieldsHtml(card);
+      if (typeof fillGradeBox === 'function') fillGradeBox(card);
       renderMarket(card);
+      if (typeof loadCardAlerts === 'function') loadCardAlerts(cardId);
+      if (typeof loadCardArchive === 'function') loadCardArchive(cardId);
+      if (typeof loadCardCerts === 'function') loadCardCerts(cardId);
 
       // 实拍图处理区：档位跟随卡片上次用的，两侧各显示当前状态
       const modeSel = document.getElementById('detail-photo-mode');
@@ -3068,6 +3697,27 @@
       document.getElementById('e-updated_display').value = fmtLocal(card.updated_at || card.created_at) || '—';
       document.getElementById('edit-header-player').textContent = card.player || '';
 
+      // 回填评级 / 平行版别 / 卡号 / 来源市场 / 特征标签
+      document.getElementById('e-card_number').value = card.card_number || '';
+      document.getElementById('e-parallel').value = card.parallel || '';
+      const eGrader = document.getElementById('e-grader');
+      let rawGrader = String(card.grader || '').trim().toUpperCase();
+      if (rawGrader === 'RAW' || rawGrader === '裸卡' || rawGrader === 'NONE') rawGrader = '';
+      if (eGrader) {
+        if (rawGrader && !Array.prototype.some.call(eGrader.options, function (o) { return o.value === rawGrader; })) {
+          const opt = document.createElement('option');
+          opt.value = rawGrader;
+          opt.textContent = rawGrader;
+          eGrader.appendChild(opt);
+        }
+        eGrader.value = rawGrader;
+      }
+      document.getElementById('e-grade_score').value = (card.grade_score && Number(card.grade_score) > 0) ? card.grade_score : '';
+      document.getElementById('e-marketplace').value = card.marketplace || '';
+      document.getElementById('e-is_rookie').checked = !!Number(card.is_rookie);
+      document.getElementById('e-is_auto').checked = !!Number(card.is_auto);
+      document.getElementById('e-is_patch').checked = !!Number(card.is_patch);
+
       setPreview('edit-front-preview', card.img_front, card);
       setPreview('edit-back-preview', card.img_back, card);
 
@@ -3102,8 +3752,24 @@
           alert('保存失败：' + (payload.detail || ('HTTP ' + res.status)));
           return;
         }
+        // 单弹窗联动同步落库评级 / 版别 / 卡号 / 特征标签
+        const gradeFd = new FormData();
+        gradeFd.append('grader', (document.getElementById('e-grader') && document.getElementById('e-grader').value) || '');
+        gradeFd.append('grade_score', (document.getElementById('e-grade_score') && document.getElementById('e-grade_score').value) || '0');
+        gradeFd.append('is_rookie', (document.getElementById('e-is_rookie') && document.getElementById('e-is_rookie').checked) ? '1' : '0');
+        gradeFd.append('is_auto', (document.getElementById('e-is_auto') && document.getElementById('e-is_auto').checked) ? '1' : '0');
+        gradeFd.append('is_patch', (document.getElementById('e-is_patch') && document.getElementById('e-is_patch').checked) ? '1' : '0');
+        gradeFd.append('marketplace', (document.getElementById('e-marketplace') && document.getElementById('e-marketplace').value) || '');
+        gradeFd.append('parallel', (document.getElementById('e-parallel') && document.getElementById('e-parallel').value) || '');
+        gradeFd.append('card_number', (document.getElementById('e-card_number') && document.getElementById('e-card_number').value) || '');
+        const gRes = await fetch('/api/cards/' + encodeURIComponent(cardId) + '/grade-info', { method: 'POST', body: gradeFd });
+        if (!gRes.ok) {
+          const gErr = await gRes.json().catch(function () { return {}; });
+          alert('基础信息已保存，但评级/版别字段保存失败：' + (gErr.detail || gRes.status));
+        }
         bootstrap.Modal.getOrCreateInstance(document.getElementById('editModal')).hide();
         await fetchCards();
+        if (typeof loadStats === 'function') loadStats();
       } catch (err) {
         alert('保存失败：网络或服务异常（' + err.message + '）');
       } finally {
@@ -4382,7 +5048,8 @@
     loadSort();
     // 档位选项也从服务端拉，顺带探一下 opencv 是否可用
     loadPhotoModes();
-    // 初始化藏品看板折叠状态
+    // 初始化资产分析抽屉折叠状态（默认收起）
+    initAnalyticsDrawer();
     initDashboardState();
     // 预填依赖 fetchCards 先建好 CARD_CACHE（虽然它不查缓存，但顺序上更稳）
     fetchCards().then(applyPrefillFromUrl);
@@ -4392,7 +5059,15 @@
     function fillGradeBox(card) {
       const g = document.getElementById('detail-grader');
       if (!g) return;
-      g.value = card.grader || '';
+      let rawG = String(card.grader || '').trim().toUpperCase();
+      if (rawG === 'RAW' || rawG === '裸卡' || rawG === 'NONE') rawG = '';
+      if (rawG && !Array.prototype.some.call(g.options, function (o) { return o.value === rawG; })) {
+        const opt = document.createElement('option');
+        opt.value = rawG;
+        opt.textContent = rawG;
+        g.appendChild(opt);
+      }
+      g.value = rawG;
       const s = document.getElementById('detail-grade-score');
       s.value = (card.grade_score && Number(card.grade_score) > 0) ? card.grade_score : '';
       document.getElementById('detail-marketplace').value = card.marketplace || '';
@@ -4426,8 +5101,15 @@
         const res = await fetch('/api/cards/' + encodeURIComponent(DETAIL_CID) + '/grade-info', { method: 'POST', body: fd });
         const data = await res.json();
         if (res.ok && data.status === 'success') {
-          if (CARD_CACHE[DETAIL_CID]) Object.assign(CARD_CACHE[DETAIL_CID], data.card);
+          if (CARD_CACHE[DETAIL_CID]) {
+            Object.assign(CARD_CACHE[DETAIL_CID], data.card);
+            document.getElementById('detail-fields').innerHTML = detailFieldsHtml(CARD_CACHE[DETAIL_CID]);
+          }
           if (hint) hint.textContent = '✓ 已保存';
+          refreshParallelDatalist(ALL_CARDS_LIST);
+          updateQuickPillCounts();
+          renderCardsGrid();
+          toggleDetailGradeBox(false);
         } else {
           if (hint) hint.textContent = '保存失败';
           alert('保存失败：' + (data.detail || res.status));
@@ -4452,13 +5134,14 @@
           const archTxt = d.earliest_sale ? ('\n最早成交：' + d.earliest_sale) : '';
           const archCnt = d.archive_size ? ('\n本地档案：' + d.archive_size + ' 条（卡淘清空也不丢）') : '';
           const dq = (d.tried_queries && d.tried_queries.length > 1) ? (' · ' + d.tried_queries.length + ' 个搜索词已合并') : '';
-          alert('估值完成' + gf +
+          alert('估值完成' + gf + dq +
                 '\n公允价：￥' + d.fair_market_value +
                 '\n中位价：￥' + d.median_price +
                 '\n样本：' + d.sample_count + ' 条  ·  置信度：' + confTxt +
                 '\n走势：' + (d.trend || '—') + archTxt + archCnt +
                 '\n\n原估值 ￥' + d.old_value + ' → 新估值 ￥' + d.new_value);
           await fetchCards();
+          if (typeof loadStats === 'function') loadStats();
           openDetail(DETAIL_CID);
           renderFilteredSamples(d.filtered_sales);
         } else {
@@ -4467,7 +5150,7 @@
       } catch (err) {
         alert('估值失败：' + err.message);
       } finally {
-        if (btn) { btn.disabled = false; btn.textContent = old || '🔄 重新估值'; }
+        if (btn) { btn.disabled = false; btn.textContent = old || '🔄 刷新同款估值'; }
       }
     }
 
@@ -4514,7 +5197,7 @@
       if (fmvBtn) fmvBtn.innerHTML = '⏳ 估值计算中...';
       
       try {
-        const res = await fetch("${location.protocol}//${location.hostname}:8091/api/card/valuation", {
+        const res = await fetch("http://192.168.100.200:8091/api/card/valuation", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ keyword: keyword, max_history: 30 })
@@ -4653,7 +5336,7 @@
       const fmv = CURRENT_FMV_DATA && CURRENT_FMV_DATA.fair_market_value ? CURRENT_FMV_DATA.fair_market_value : (card.est_raw_price || 0);
       
       try {
-        const res = await fetch("${location.protocol}//${location.hostname}:8091/api/ai/generate-listing", {
+        const res = await fetch("http://192.168.100.200:8091/api/ai/generate-listing", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -4835,7 +5518,7 @@
         reader.onloadend = async function() {
           const b64 = reader.result.split(",")[1];
           try {
-            const res = await fetch("${location.protocol}//${location.hostname}:8091/api/ai/pre-grade", {
+            const res = await fetch("http://192.168.100.200:8091/api/ai/pre-grade", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -5000,9 +5683,11 @@
 
       if (d1.total_pnl === null || d1.total_pnl === undefined) {
         set("st-pnl", "未设成本", "text-secondary");
+        updateHeaderPnlBadge(null, false);
       } else {
         set("st-pnl", (d1.total_pnl >= 0 ? "+" : "") + "¥" + Math.round(d1.total_pnl).toLocaleString(),
             d1.total_pnl >= 0 ? "text-danger" : "text-success");
+        updateHeaderPnlBadge(d1.total_pnl, true);
       }
 
       var badge = document.getElementById("stats-badge");
@@ -5134,45 +5819,338 @@
       }
     }
 
-    // ===== v3.2 手动补录历史成交 =====
-    // 卡淘会清空历史，但你记得当年卖了多少钱。这些是最稀缺的真实成交。
-    async function addManualSale() {
-      if (!DETAIL_CID) return;
-      var card = CARD_CACHE[DETAIL_CID] || {};
-      var player = card.player || "";
-      if (!player) { alert("这张卡没有球员名，无法匹配估值"); return; }
+    // ===== v3.7 海外 eBay / 130point 结构化双币录入 + 智能粘贴实时拆解弹窗 =====
+    var _IMP130_FX_RATE = 6.67;
 
-      var priceStr = prompt("当年成交价（元）：\n\n" +
-        "补录的作用：卡淘会清空历史成交，这个价格会让估值更完整。\n" +
-        "老成交会按 90 天半衰期自动降低权重，不会把当前估值拉歪。", "");
-      if (priceStr === null) return;
-      var price = parseFloat(priceStr);
-      if (!(price > 0)) { alert("请输入大于 0 的数字"); return; }
+    function _ensureImport130Modal() {
+      if (document.getElementById("import130Modal")) return;
+      var wrap = document.createElement("div");
+      wrap.innerHTML =
+        '<div class="modal fade" id="import130Modal" tabindex="-1" aria-hidden="true">' +
+          '<div class="modal-dialog modal-dialog-centered modal-lg">' +
+            '<div class="modal-content bg-dark text-white border-secondary">' +
+              '<div class="modal-header border-secondary py-2">' +
+                '<h6 class="modal-title fw-bold mb-0">🌐 录入 eBay / 130point 海外成交 & 国内补录</h6>' +
+                '<button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>' +
+              '</div>' +
+              '<div class="modal-body">' +
+                '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2 small">' +
+                  '<span class="text-info fw-bold" id="imp130-fx-hint">💱 正在获取实时 USD/CNY 汇率...</span>' +
+                  '<div class="d-flex gap-2">' +
+                    '<button type="button" class="btn btn-sm btn-outline-info py-0 px-2" onclick="openExternalComp(\'130point\')">🔎 去 130point 查此卡</button>' +
+                  '</div>' +
+                '</div>' +
 
-      var dateStr = prompt("成交日期（如 2024-06-15，留空=今天）：", "");
-      if (dateStr === null) return;
+                '<!-- 方式一：最直观的结构化填写（贴 eBay 链接 + 填成交价即完事！） -->' +
+                '<div class="p-2 rounded mb-3" style="background:#111318;border:1px solid #2b303b;">' +
+                  '<div class="row g-2 align-items-end">' +
+                    '<div class="col-7 col-md-4">' +
+                      '<label class="form-label small text-warning fw-bold mb-1">① 实际成交价 <span class="text-danger">*</span></label>' +
+                      '<input type="number" step="0.01" id="imp130-price" class="form-control bg-black text-white border-info fw-bold" placeholder="如 659" oninput="updateImp130LivePreview()">' +
+                    '</div>' +
+                    '<div class="col-5 col-md-3">' +
+                      '<label class="form-label small text-secondary mb-1">币种</label>' +
+                      '<select id="imp130-currency" class="form-select bg-black text-white border-secondary" onchange="updateImp130LivePreview()">' +
+                        '<option value="USD" selected>🇺🇸 USD 美元 ($)</option>' +
+                        '<option value="CNY">🇨🇳 CNY 人民币 (¥)</option>' +
+                      '</select>' +
+                    '</div>' +
+                    '<div class="col-6 col-md-3">' +
+                      '<label class="form-label small text-secondary mb-1">成交日期</label>' +
+                      '<input type="date" id="imp130-date" class="form-control bg-black text-white border-secondary">' +
+                    '</div>' +
+                    '<div class="col-6 col-md-2">' +
+                      '<label class="form-label small text-secondary mb-1">成交类型</label>' +
+                      '<select id="imp130-saletype" class="form-select bg-black text-white border-secondary">' +
+                        '<option value="sold">普通成交</option>' +
+                        '<option value="best_offer">议价 Best Offer</option>' +
+                        '<option value="auction">竞拍 Auction</option>' +
+                      '</select>' +
+                    '</div>' +
+                    '<div class="col-12 mt-2">' +
+                      '<div id="imp130-rmb-preview" class="small text-success fw-bold">请填入成交金额（贴入 eBay 链接会自动切为美元，填入在 130point 查到的真实成交价即可）</div>' +
+                    '</div>' +
+                    '<div class="col-12 mt-2">' +
+                      '<label class="form-label small text-secondary mb-1">② 原帖链接（直接贴 eBay 链接会自动净化并提取 Item ID，选填）</label>' +
+                      '<input type="text" id="imp130-url" class="form-control form-control-sm bg-black text-info border-secondary" placeholder="粘贴如 https://www.ebay.com/itm/377640820290?..." oninput="onImp130UrlInput()">' +
+                    '</div>' +
+                    '<div class="col-12 mt-2">' +
+                      '<label class="form-label small text-secondary mb-1">③ 成交标题（已自动带入当前卡片英文标准名，一般无需手改）</label>' +
+                      '<input type="text" id="imp130-title" class="form-control form-control-sm bg-black text-white border-secondary">' +
+                    '</div>' +
+                  '</div>' +
+                '</div>' +
 
-      var fd = new FormData();
-      fd.append("player", player);
-      fd.append("card_id", DETAIL_CID);
-      fd.append("price", String(price));
-      fd.append("sold_date", dateStr || "");
-      fd.append("title", "手动补录");
+                '<!-- 方式二：从 130point 网页框选复制文字一键智能拆解到上方表单 -->' +
+                '<div class="mb-2">' +
+                  '<label class="form-label small text-info mb-1">⚡ 懒人粘贴识别区（选填：在 130point 框选复制整段文字粘到这里，会自动拆解填入上方表单！）</label>' +
+                  '<textarea id="imp130-raw-text" class="form-control form-control-sm bg-black text-white border-secondary" rows="3" ' +
+                    'placeholder="把在 130point 查到的文字（含标题、日期、659.00 USD / Best Offer Accepted）或 eBay 链接直接粘到这里，上方会自动填好预览..." oninput="onImp130RawPaste()"></textarea>' +
+                  '<div id="imp130-batch-hint" class="small text-warning mt-1 d-none"></div>' +
+                '</div>' +
 
-      try {
-        var res = await fetch("/api/sales/manual", { method: "POST", body: fd });
-        var d = await res.json();
-        if (res.ok && d.status === "success") {
-          alert("已补录：¥" + d.price + "（" + d.sold_date + "）\n\n" +
-            "估值只取 1:1 同款的最近一笔成交，不做加权平均。");
-          loadCardArchive(DETAIL_CID);
-        } else {
-          alert("补录失败：" + (d.detail || res.status));
-        }
-      } catch (e) {
-        alert("补录失败：" + e.message);
+                '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 small">' +
+                  '<div class="form-check">' +
+                    '<input class="form-check-input" type="checkbox" id="imp130-adopt" checked>' +
+                    '<label class="form-check-label text-warning fw-bold" for="imp130-adopt">⚡ 录入后同步把此成交采纳为当前卡片估值</label>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="modal-footer border-secondary py-2">' +
+                '<button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">取消</button>' +
+                '<button type="button" class="btn btn-sm btn-info fw-bold px-3" id="imp130-submit-btn" onclick="submitImport130()">📥 确认录入</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      document.body.appendChild(wrap.firstElementChild);
+    }
+
+    function updateImp130LivePreview() {
+      var p = parseFloat(document.getElementById("imp130-price").value || "0");
+      var cur = document.getElementById("imp130-currency").value;
+      var prev = document.getElementById("imp130-rmb-preview");
+      if (!(p > 0)) {
+        prev.textContent = "💡 填入成交金额后自动计算人民币入库价";
+        prev.className = "small text-secondary";
+        return;
+      }
+      if (cur === "USD") {
+        var rmb = Math.round(p * _IMP130_FX_RATE * 100) / 100;
+        prev.innerHTML = "✅ 入库预览：原始美金 <b>$" + p.toLocaleString() + " USD</b> × 实时汇率 " + _IMP130_FX_RATE + " = <b>¥" + rmb.toLocaleString() + " RMB</b>";
+        prev.className = "small text-success fw-bold";
+      } else {
+        prev.innerHTML = "✅ 入库预览：国内人民币成交 <b>¥" + p.toLocaleString() + " RMB</b>";
+        prev.className = "small text-success fw-bold";
       }
     }
+
+    function onImp130UrlInput() {
+      var urlEl = document.getElementById("imp130-url");
+      var raw = (urlEl.value || "").trim();
+      if (!raw) return;
+      var mEbay = raw.match(/https?:\/\/(?:www\.)?ebay\.[a-z.]+\/itm\/(?:([^\/\s?#]+)\/)?(\d{9,15})/i);
+      if (mEbay) {
+        var slug = mEbay[1] || "";
+        var eid = mEbay[2];
+        urlEl.value = "https://www.ebay.com/itm/" + eid;
+        document.getElementById("imp130-currency").value = "USD";
+        if (slug && !/^\d+$/.test(slug) && slug.length > 8) {
+          try {
+            var decodedSlug = decodeURIComponent(slug).replace(/[-_+]+/g, " ").trim();
+            if (decodedSlug.length >= 12) document.getElementById("imp130-title").value = decodedSlug;
+          } catch (e) {}
+        }
+        updateImp130LivePreview();
+        var priceEl = document.getElementById("imp130-price");
+        if (!priceEl.value) {
+          var prev = document.getElementById("imp130-rmb-preview");
+          prev.innerHTML = "🔗 已净化识别 eBay 链接 <b>#" + eid + "</b>！请在上方「① 实际成交价」框填入你在 130point 看到的美元成交价（如 659）";
+          prev.className = "small text-warning fw-bold";
+          priceEl.focus();
+        }
+      } else if (/cardhobby\.com/i.test(raw)) {
+        document.getElementById("imp130-currency").value = "CNY";
+        updateImp130LivePreview();
+      }
+    }
+
+    function _parseClient130Block(text) {
+      var clean = text.replace(/(?:List\s*Price|Original\s*Price|Asking\s*Price|Buy\s*It\s*Now\s*Price)\s*[:：]?\s*(?:[A-Z]{1,3}\s*)?\$?\s*[0-9,]+(?:\.\d+)?\s*(?:USD|GBP|EUR|CAD|AUD)?/gi, " ");
+      var mUrl = text.match(/https?:\/\/(?:www\.)?ebay\.[a-z.]+\/itm\/(?:([^\/\s?#]+)\/)?(\d{9,15})/i);
+      var url = mUrl ? ("https://www.ebay.com/itm/" + mUrl[2]) : "";
+      var sType = /best\s*offer|offer\s*accepted|议价/i.test(text) ? "best_offer" : (/\bbids?\b|auction|竞拍/i.test(text) ? "auction" : "sold");
+
+      var cur = "USD";
+      var amt = 0;
+      var mApprox = clean.match(/Approx\.?\s*[:：]?\s*(?:US\s*)?\$?\s*([0-9][0-9,]*(?:\.\d+)?)\s*USD\b/i);
+      var mBo = clean.match(/(?:Best\s*Offer(?:\s*Accepted)?|Accepted\s*Price|Sale\s*Price|Sold\s*(?:For|Price)?|Winning\s*Bid|Price)\s*[:：]?\s*(?:(?:US\s*\$|\$|USD)\s*([0-9][0-9,]*(?:\.\d+)?)|([0-9][0-9,]*(?:\.\d+)?)\s*USD\b)/i);
+      var mUsd = clean.match(/(?:US\s*\$\s*|\$\s*|\bUSD\s*)([0-9][0-9,]*(?:\.\d+)?)|([0-9][0-9,]*(?:\.\d+)?)\s*(?:USD|美元)\b/i);
+      var mCny = clean.match(/(?:¥|￥|\bCNY\s*|\bRMB\s*)([0-9][0-9,]*(?:\.\d+)?)|([0-9][0-9,]*(?:\.\d+)?)\s*(?:CNY|RMB|元)\b/i);
+      if (mApprox) { amt = parseFloat(mApprox[1].replace(/,/g, "")); cur = "USD"; }
+      else if (mBo) { amt = parseFloat((mBo[1] || mBo[2]).replace(/,/g, "")); cur = "USD"; }
+      else if (mUsd) { amt = parseFloat((mUsd[1] || mUsd[2]).replace(/,/g, "")); cur = "USD"; }
+      else if (mCny) { amt = parseFloat((mCny[1] || mCny[2]).replace(/,/g, "")); cur = "CNY"; }
+
+      var dateIso = "";
+      var mIso = text.match(/(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})/);
+      var mmap = {jan:1,january:1,feb:2,february:2,mar:3,march:3,apr:4,april:4,may:5,jun:6,june:6,jul:7,july:7,aug:8,august:8,sep:9,sept:9,september:9,oct:10,october:10,nov:11,november:11,dec:12,december:12};
+      if (mIso) {
+        dateIso = mIso[1] + "-" + String(mIso[2]).padStart(2, "0") + "-" + String(mIso[3]).padStart(2, "0");
+      } else {
+        var mDmy = text.match(/\b(\d{1,2})\s+([A-Za-z]{3,9})\s+(20\d{2})\b/);
+        var mMdy = text.match(/\b([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(20\d{2})\b/);
+        if (mDmy && mmap[mDmy[2].toLowerCase()]) {
+          dateIso = mDmy[3] + "-" + String(mmap[mDmy[2].toLowerCase()]).padStart(2, "0") + "-" + String(mDmy[1]).padStart(2, "0");
+        } else if (mMdy && mmap[mMdy[1].toLowerCase()]) {
+          dateIso = mMdy[3] + "-" + String(mmap[mMdy[1].toLowerCase()]).padStart(2, "0") + "-" + String(mMdy[2]).padStart(2, "0");
+        }
+      }
+
+      var bestTitle = "";
+      text.split(/\r?\n|\t+/).forEach(function (ln) {
+        var s = ln.replace(/https?:\/\/\S+/g, " ").trim();
+        if (!s) return;
+        if (/^(?:Sale\s*Date|Sold(?:\s*Date)?|Date|List\s*Price|Sale\s*Price|Best\s*Offer|Price|Bids?|Shipping|Item)\s*[:：]/i.test(s)) return;
+        if (/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)?\s*(?:\d{1,2}\s+[A-Za-z]{3,9}\s+20\d{2}|[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d{2}|20\d{2}-\d{2}-\d{2})$/i.test(s)) return;
+        s = s.replace(/(?:Best\s*Offer(?:\s*Accepted)?|Sale\s*Price|List\s*Price|Approx\.?)\s*[:：]?\s*.*$/i, " ")
+             .replace(/(?:US\s*)?\$\s*[0-9,]+(?:\.\d+)?\s*(?:USD)?|\b[0-9,]+(?:\.\d+)?\s*(?:USD|GBP|EUR|CAD|AUD|CNY|RMB|美元|元)\b/gi, " ")
+             .replace(/\s+/g, " ").trim();
+        if (s.length > bestTitle.length && s.length >= 10 && /[A-Za-z\u4e00-\u9fff]{3,}/.test(s)) {
+          bestTitle = s;
+        }
+      });
+      return { url: url, price: amt, currency: cur, date: dateIso, saleType: sType, title: bestTitle };
+    }
+
+    function onImp130RawPaste() {
+      var raw = (document.getElementById("imp130-raw-text").value || "").trim();
+      var batchHint = document.getElementById("imp130-batch-hint");
+      if (!raw) { batchHint.classList.add("d-none"); return; }
+
+      // 如果只粘了一条纯链接（因为 eBay 自身隐藏 Best Offer 真实成交价且拦截无头抓取），立即提取链接并引导填数字
+      if (/^https?:\/\/\S+$/i.test(raw)) {
+        document.getElementById("imp130-url").value = raw;
+        onImp130UrlInput();
+        return;
+      }
+
+      var multiCount = (raw.match(/(?:Sale\s*Date|Sold\s*Date)\s*[:：]/gi) || []).length;
+      if (multiCount >= 2) {
+        batchHint.textContent = "📦 已检测到粘贴了 " + multiCount + " 条 130point 批量记录，点「确认录入」将自动用八维身份锁筛出严格同款批量入库！";
+        batchHint.classList.remove("d-none");
+        return;
+      }
+      batchHint.classList.add("d-none");
+
+      var p = _parseClient130Block(raw);
+      if (p.url) {
+        document.getElementById("imp130-url").value = p.url;
+        onImp130UrlInput();
+      }
+      if (p.price > 0) {
+        document.getElementById("imp130-price").value = p.price;
+        document.getElementById("imp130-currency").value = p.currency;
+      }
+      if (p.date) document.getElementById("imp130-date").value = p.date;
+      if (p.saleType) document.getElementById("imp130-saletype").value = p.saleType;
+      if (p.title) document.getElementById("imp130-title").value = p.title;
+      updateImp130LivePreview();
+    }
+
+    async function openImport130Modal() {
+      if (!DETAIL_CID) return;
+      _ensureImport130Modal();
+      var card = CARD_CACHE[DETAIL_CID] || {};
+      var defaultTitle = _effectiveEnglishCompQuery(card) || card.player || "";
+      document.getElementById("imp130-price").value = "";
+      document.getElementById("imp130-currency").value = /中国体育|奇卡|卡游/.test(String(card.year_set || "")) ? "CNY" : "USD";
+      document.getElementById("imp130-date").value = new Date().toISOString().slice(0, 10);
+      document.getElementById("imp130-saletype").value = "sold";
+      document.getElementById("imp130-url").value = "";
+      document.getElementById("imp130-title").value = defaultTitle;
+      document.getElementById("imp130-raw-text").value = "";
+      document.getElementById("imp130-batch-hint").classList.add("d-none");
+      var hasExistingQuote = !!(card.market_quote && card.market_quote.sample_count > 0);
+      document.getElementById("imp130-adopt").checked = !hasExistingQuote;
+      updateImp130LivePreview();
+
+      var modal = bootstrap.Modal.getOrCreateInstance(document.getElementById("import130Modal"));
+      modal.show();
+      setTimeout(function () { document.getElementById("imp130-price").focus(); }, 250);
+
+      try {
+        var r = await fetch("/api/fx/usd-cny");
+        var d = await r.json();
+        if (d && d.rate) {
+          _IMP130_FX_RATE = Number(d.rate);
+          document.getElementById("imp130-fx-hint").textContent =
+            "💱 今日实时汇率：1 USD = ¥" + d.rate + "（保存原始 $美元 并自动折算人民币）";
+          updateImp130LivePreview();
+        }
+      } catch (e) {
+        document.getElementById("imp130-fx-hint").textContent = "💱 美元自动按实时汇率（兜底 6.7）折算人民币";
+      }
+    }
+
+    async function submitImport130() {
+      if (!DETAIL_CID) return;
+      var priceVal = parseFloat(document.getElementById("imp130-price").value || "0");
+      var curVal = document.getElementById("imp130-currency").value;
+      var dateStr = (document.getElementById("imp130-date").value || "").trim();
+      var saleType = document.getElementById("imp130-saletype").value;
+      var urlStr = (document.getElementById("imp130-url").value || "").trim();
+      var titleStr = (document.getElementById("imp130-title").value || "").trim();
+      var rawText = (document.getElementById("imp130-raw-text").value || "").trim();
+      var adoptVal = document.getElementById("imp130-adopt").checked;
+
+      var multiCount = (rawText.match(/(?:Sale\s*Date|Sold\s*Date)\s*[:：]/gi) || []).length;
+      var payload = { card_id: DETAIL_CID, adopt_valuation: adoptVal };
+
+      if (multiCount >= 2) {
+        payload.raw_text = rawText;
+        payload.sold_date = dateStr;
+        payload.strict_filter = true;
+      } else if (priceVal > 0) {
+        var itemObj = {
+          title: titleStr,
+          currency: curVal,
+          sold_date: dateStr,
+          sale_type: saleType,
+          url: urlStr
+        };
+        if (curVal === "USD") itemObj.price_usd = priceVal;
+        else itemObj.price_cny = priceVal;
+        payload.items = [itemObj];
+        payload.strict_filter = false;
+      } else if (rawText) {
+        payload.raw_text = rawText;
+        payload.sold_date = dateStr;
+        payload.strict_filter = false;
+      } else {
+        alert("请在「① 实际成交价」框填入成交金额（例如 659）！");
+        document.getElementById("imp130-price").focus();
+        return;
+      }
+
+      var btn = document.getElementById("imp130-submit-btn");
+      btn.disabled = true;
+      try {
+        var res = await fetch("/api/sales/import-130point", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        var d = await res.json();
+        if (!res.ok || d.status !== "success") {
+          alert("录入失败：" + (d.detail || res.status));
+          return;
+        }
+        var mInst = bootstrap.Modal.getInstance(document.getElementById("import130Modal"));
+        if (mInst) mInst.hide();
+        var cres = await fetch("/api/cards/" + encodeURIComponent(DETAIL_CID));
+        if (cres.ok) {
+          var fresh = await cres.json();
+          CARD_CACHE[DETAIL_CID] = fresh;
+          var dfEl = document.getElementById("detail-fields");
+          if (dfEl) dfEl.innerHTML = detailFieldsHtml(fresh);
+          if (typeof fillGradeBox === "function") fillGradeBox(fresh);
+          renderMarket(fresh);
+          loadCardArchive(DETAIL_CID);
+        }
+        await fetchCards();
+        if (window.dshToast) {
+          window.dshToast("✅ 已入库 " + d.imported + " 条成交（汇率 " + d.fx_rate + "）" +
+            (d.updated_est_rmb ? (" · 估值已更新为 ¥" + money(d.updated_est_rmb)) : ""));
+        }
+      } catch (e) {
+        alert("请求失败：" + e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    var addManualSale = openImport130Modal;
 
     // ===== v3.5 录入弹窗：AI 面板按需展开 =====
     function toggleAddPanel(which) {
@@ -5916,6 +6894,8 @@
       if (!r.ok) return;
       var d = await r.json();
       SRC = d.items || {};
+      window.__VAULT_SRC_MAP = SRC;
+      if (typeof updateQuickPillCounts === 'function') updateQuickPillCounts();
       decorateGrid();
       decorateDetail();
     } catch (e) { /* 静默：标签不是关键路径 */ }
@@ -5975,26 +6955,28 @@
   };
 
 
+  window.decorateVaultPricing = function () { decorateGrid(); decorateDetail(); };
+
   function boot() {
     loadMap();
     var grid = document.getElementById('cards-grid');
     if (grid && window.MutationObserver) {
       new MutationObserver(function () { decorateGrid(); }).observe(grid, { childList: true });
     }
-    // openDetail 不在 window 上（定义在脚本闭包里）→ 包装无效。
-    // 改用三重触发：定时轮询 + 捕获阶段点击 + 弹窗 class 变化观察。
-    setInterval(function () { decorateDetail(); decorateGrid(); }, 500);
-    document.addEventListener('click', function () { setTimeout(decorateDetail, 150); }, true);
+    // 用事件驱动（渲染回调 + MutationObserver + 弹窗打开监听）替代原 500ms 永久轮询，零空转耗电
     var modal = document.getElementById('detailModal');
-    if (modal && window.MutationObserver) {
-      new MutationObserver(function () { decorateDetail(); })
-        .observe(modal, { attributes: true, attributeFilter: ['class', 'style'] });
+    if (modal) {
+      modal.addEventListener('shown.bs.modal', decorateDetail);
+      if (window.MutationObserver) {
+        new MutationObserver(function () { decorateDetail(); })
+          .observe(modal, { attributes: true, attributeFilter: ['class', 'style'] });
+      }
     }
     var od = window.openDetail;
     if (typeof od === 'function') {
       window.openDetail = function () {
         var ret = od.apply(this, arguments);
-        setTimeout(decorateDetail, 150);
+        setTimeout(decorateDetail, 60);
         return ret;
       };
     }
