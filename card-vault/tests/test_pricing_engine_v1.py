@@ -102,7 +102,7 @@ class TestPricingEngineV1(unittest.TestCase):
         sale_mismatch = {"title": "2024 Topps Chrome Other Player Card", "price": 100}
         ok, reason = pe.anchor_check(card, sale_mismatch, set())
         self.assertFalse(ok)
-        self.assertEqual(reason, "no_parallel")
+        self.assertEqual(reason, "missing_color")
 
         # 正常命中卡号与编数
         sale_hit = {"title": "2024 Topps Chrome #136 Luka Doncic Gold Refractor /25", "price": 1500}
