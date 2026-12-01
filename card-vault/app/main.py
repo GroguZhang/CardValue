@@ -6389,3 +6389,12 @@ try:
 except Exception as _cv35_exc:      # 绝不让模块挂崩主服务
     print("[v35] checklist 真值锚定挂载失败，走原生逻辑：%s" % _cv35_exc)
 # ==== V35 CHECKLIST ANCHOR END ====
+
+# ==== PREGRADE BRIDGE BEGIN ====
+try:
+    import pregrade_bridge as _pg_bridge
+    _PG_REPORT = _pg_bridge.attach(globals())
+    print("[pregrade] AI预评级与ROI桥接已挂载: %s" % _PG_REPORT.get("status"))
+except Exception as _pg_exc:
+    print("[pregrade] 挂载失败（不影响主服务）：%s" % _pg_exc)
+# ==== PREGRADE BRIDGE END ====

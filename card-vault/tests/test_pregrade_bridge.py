@@ -1,0 +1,42 @@
+# -*- coding: utf-8 -*-
+"""AI 预评级与送评 ROI 测算桥接测试。"""
+
+from app.pregrade_bridge import compute_grading_roi
+
+
+def test_compute_grading_roi_worth_it():
+    roi = compute_grading_roi(raw_price=1000, psa10_price=2800, grading_fee=350, gem_rate=0.6)
+    assert roi["available"] is True
+    assert roi["worth_grading"] is True
+    assert roi["multiplier"] == 2.8
+    assert roi["net_if_10"] == 1450.0
+    assert roi["expected_value"] > 0
+
+
+def test_compute_grading_roi_not_worth_it():
+    roi = compute_grading_roi(raw_price=1000, psa10_price=1100, grading_fee=300, gem_rate=0.5)
+    assert roi["available"] is True
+    assert roi["worth_grading"] is False
+    assert roi["net_if_10"] == -200.0
+
+
+def test_compute_grading_roi_missing_price():
+    roi = compute_grading_roi(raw_price=0, psa10_price=2000)
+    assert roi["available"] is False
+
+
+def test_pregrade_endpoint_contract(client):
+    card_id = client.post("/api/cards", data={
+        "sport": "篮球",
+        "player": "文班亚马",
+        "year_set": "2023-24 Panini Prizm",
+        "card_type": "Base",
+        "est_raw_price": "1000",
+    }).json()["card_id"]
+
+    res = client.post(f"/api/cards/{card_id}/pregrade")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "success"
+    assert "pregrade" in body
+    assert "roi" in body

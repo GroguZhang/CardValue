@@ -569,6 +569,7 @@
                 <button type="button" class="btn btn-sm btn-outline-info" onclick="openPerspectiveModal('front')">📐 智能拉正</button>
                 <button type="button" class="btn btn-sm btn-outline-success" onclick="openCenteringModal('front')">🎯 居中预评</button>
                 <button type="button" class="btn btn-sm btn-outline-primary" onclick="openPreGradeModal('front')">🏆 PSA 4维预评</button>
+                <button type="button" class="btn btn-sm btn-outline-warning" onclick="openAiPregradeRoiModal()">🔬 AI预评 &amp; ROI</button>
                 <span class="photo-note" id="note-front"></span>
               </div>
             </div>
@@ -7151,5 +7152,45 @@
 })();
 
 </script>
+  <div class="modal fade" id="aiPregradeRoiModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">🔬 AI 预评级 &amp; 送评 ROI 测算</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body" id="aiPregradeRoiBody">
+          <div class="text-muted small mb-2">💡 拍摄建议：垫深色无花纹背景、避开直射灯光、使用 2 倍镜头防广角畸变。</div>
+          <div id="aiPregradeRoiResult">正在测算...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    async function openAiPregradeRoiModal() {
+      const cardId = window.currentDetailCardId || (document.getElementById('detail-card-id') && document.getElementById('detail-card-id').value);
+      if (!cardId) return;
+      const el = document.getElementById('aiPregradeRoiResult');
+      el.innerHTML = '正在测算...';
+      new bootstrap.Modal(document.getElementById('aiPregradeRoiModal')).show();
+      try {
+        const res = await fetch(`/api/cards/${encodeURIComponent(cardId)}/pregrade`, { method: 'POST' });
+        const data = await res.json();
+        const p = data.pregrade || {};
+        const r = data.roi || {};
+        let html = `<div class="mb-2"><strong>综合预估：</strong>${p.overall_score ?? '-'} ｜ 居中 ${p.centering_score ?? '-'} / 卡角 ${p.corners_score ?? '-'} / 卡边 ${p.edges_score ?? '-'} / 表面 ${p.surface_score ?? '-'}</div>`;
+        html += `<div class="mb-2 small text-muted">参考分：PSA ${p.psa_est ?? '-'} ｜ BGS ${p.bgs_est ?? '-'} ｜ TAG ${p.tag_est ?? '-'}</div>`;
+        if (r.available) {
+          html += `<hr><div class="fw-bold mb-1">${r.verdict}（${r.multiplier}x）</div>`;
+          html += `<div class="small">裸卡 ¥${r.raw_price} → PSA10 ¥${r.psa10_price} ｜ 评级费 ¥${r.grading_fee}<br>评到10分净赚 <b>¥${r.net_if_10}</b> ｜ 期望收益 <b>¥${r.expected_value}</b></div>`;
+        } else {
+          html += `<hr><div class="text-muted small">${r.reason || '暂无足够价格数据测算 ROI'}</div>`;
+        }
+        el.innerHTML = html;
+      } catch (e) {
+        el.innerHTML = `<span class="text-danger">测算失败：${e}</span>`;
+      }
+    }
+  </script>
 </body>
 </html>
