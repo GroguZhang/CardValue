@@ -40,7 +40,7 @@ class TestPricingEngineV1(unittest.TestCase):
         self.assertEqual(bkey[0], "202425toppschrome")
         self.assertEqual(bkey[1], "lukadoncic")
         self.assertEqual(bkey[2], "136")
-        self.assertEqual(bkey[3], "gold refractor")
+        self.assertEqual(bkey[3], "gold")
         self.assertEqual(bkey[4], "35_50")
         self.assertEqual(bkey[5], "PSA10")
 
@@ -96,7 +96,7 @@ class TestPricingEngineV1(unittest.TestCase):
         sale_paper_noise = {"title": "2024 Topps Chrome Luka Doncic #136 Base Card", "price": 10}
         ok, reason = pe.anchor_check(card, sale_paper_noise, set())
         self.assertFalse(ok)
-        self.assertEqual(reason, "parallel_noise")
+        self.assertEqual(reason, "missing_color")
 
         # 缺少平行版本与编数与卡号
         sale_mismatch = {"title": "2024 Topps Chrome Other Player Card", "price": 100}

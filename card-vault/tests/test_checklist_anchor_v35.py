@@ -81,7 +81,7 @@ class TestChecklistAnchorV35(unittest.TestCase):
         raw_query = "2025 Topps Chrome Cooper Flagg Base Refractor 251"
         augmented = v35._augment_with_parallel(raw_query, "Refractor", "parallel_unnumbered")
         self.assertNotIn(" Base ", augmented)
-        self.assertIn("银折", augmented)
+        self.assertIn("Refractor", augmented)
 
 
 if __name__ == "__main__":

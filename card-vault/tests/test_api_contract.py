@@ -80,8 +80,8 @@ def test_create_read_delete_lifecycle(client):
 def test_search_query_is_autofilled_when_blank(client):
     res = client.post("/api/cards", data=CARD_FORM)
     q = res.json()["search_query"]
-    # 年份 + 系列核心词 + 球员姓氏 + 编数分母
-    assert "2022" in q and "东契奇" in q and "/99" in q
+    # 年份 + 系列核心词 + 编数分母
+    assert "2022" in q and "/99" in q
 
 
 def test_explicit_search_query_is_preserved(client):

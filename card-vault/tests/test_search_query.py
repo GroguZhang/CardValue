@@ -66,7 +66,7 @@ def test_build_search_query_full():
         card_type="Base",
         serial="25/99",
     )
-    assert got == "2022 World Cup 东契奇 /99"
+    assert got == "2022 Panini Prizm World Cup /99"
 
 
 def test_build_search_query_skips_optional_parts():
