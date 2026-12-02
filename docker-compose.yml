@@ -13,6 +13,7 @@ services:
       - ./card-vault/uploads:/app/uploads
       - ./cardhobby-radar/data:/app/data/radar:ro
       - ./card-vault/app:/app/app
+      - ./grading-lab:/grading-lab:ro
     environment:
       - TZ=Asia/Shanghai
       - SCRAPLING_API_BASE=http://scrapling-crawler:8090

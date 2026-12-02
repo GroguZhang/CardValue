@@ -5,54 +5,126 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
-  card-vault-tests:
+  syntax-and-secrets:
     runs-on: ubuntu-latest
-    defaults:
-      run:
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Python syntax check
+        run: |
+          python -m compileall -q card-vault cardhobby-radar grading-lab scrapling-assistant vision-break-parser scripts \
+            || (echo "Syntax error found in Python files"; exit 1)
+
+      - name: JSON validity check
+        run: |
+          python - <<'PY'
+          import json, pathlib, sys
+          bad = []
+          for p in pathlib.Path('.').rglob('*.json'):
+              if '.git' in p.parts:
+                  continue
+              try:
+                  json.loads(p.read_text(encoding='utf-8'))
+              except Exception as e:
+                  bad.append(f'{p}: {e}')
+          print('\n'.join(bad) if bad else 'JSON OK')
+          sys.exit(1 if bad else 0)
+          PY
+
+      - name: Infrastructure invariants (compose ports / restart / literal secrets / env_file)
+        run: |
+          pip install pyyaml
+          python scripts/check_infra.py
+
+      - name: Env examples completeness
+        run: |
+          for f in cardhobby-radar/.env.example \
+                   scrapling-assistant/.env.example \
+                   vision-break-parser/.env.example \
+                   grading-lab/.env.example; do
+            test -f "$f" || { echo "Missing $f"; exit 1; }
+          done
+          echo "env examples OK"
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: card-vault/requirements.txt
+
+      - name: Install OpenCV runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libgomp1
+
+      - name: Install dependencies
         working-directory: card-vault
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install OpenCV runtime dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0
-      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest httpx
-      - name: Run card-vault tests
-        run: pytest -v tests/
 
-  grading-lab-tests:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: grading-lab
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install OpenCV runtime dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0
-      - name: Install dependencies
+      - name: Run unit tests across all 5 modules
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt pytest httpx
-      - name: Syntax check
-        run: python -m compileall -q src app tests
-      - name: Run grading-lab tests
-        run: pytest -v tests/test_scoring.py tests/test_vision.py
+          set -e
+          for d in card-vault cardhobby-radar vision-break-parser scrapling-assistant; do
+            echo "::group::pytest $d"
+            (cd "$d" && python -m pytest -v)
+            echo "::endgroup::"
+          done
+          echo "::group::pytest grading-lab"
+          (cd grading-lab && python -m pytest -v tests/test_scoring.py tests/test_vision.py)
+          echo "::endgroup::"
 
-  radar-syntax:
+  docker-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Syntax check radar
-        run: python -m compileall -q radar
+
+      - name: Build card-vault image
+        run: docker build -t card-vault:ci card-vault
+
+      - name: Smoke test (/healthz)
+        run: |
+          docker run -d --name cv-smoke -p 8000:8000 card-vault:ci
+          for n in $(seq 1 30); do
+            if curl -fsS -m 2 http://127.0.0.1:8000/healthz > /dev/null; then
+              echo "Service ready after $n attempts"
+              docker rm -f cv-smoke
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Healthcheck timed out, container logs:"
+          docker logs cv-smoke
+          docker rm -f cv-smoke
+          exit 1
+
+  secret-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Forbid real secrets in repository
+        run: |
+          set +e
+          matches=$(grep -rnE 'sk-[A-Za-z0-9]{20,}|AQ\.[A-Za-z0-9_-]{25,}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{25,}' \
+              --include='*.py' --include='*.js' --include='*.html' \
+              --include='*.yml' --include='*.yaml' --include='*.json' . \
+            | grep -v '\.example')
+          if [ -n "$matches" ]; then
+            echo "Potential secret found:"
+            echo "$matches"
+            exit 1
+          fi
+          echo "No real secrets found"
