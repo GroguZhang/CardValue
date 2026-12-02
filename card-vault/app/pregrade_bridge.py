@@ -2,15 +2,18 @@
 """AI 预评级与送评 ROI 测算桥接模块。
 
 直接调用 grading-lab 原生管线（pipeline.analyze + ReportRenderer），
-生成与 CardGrade.io 对标的完整暗黑专业报告，并结合实盘价格计算送评 ROI。
+在同一次命名空间上下文中完成分析与渲染（确保 Enum 一致），并结合三级 PSA 10 查价计算送评 ROI。
 """
 
 from __future__ import annotations
 
+import contextlib
+import datetime as _dt
 import logging
 import os
+import re
 import sys
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 logger = logging.getLogger("pregrade_bridge")
 
@@ -20,8 +23,9 @@ def compute_grading_roi(
     psa10_price: float,
     grading_fee: float = 250.0,
     gem_rate: float = 0.55,
+    price_source: str = "",
 ) -> Dict[str, Any]:
-    """计算送评经济账（支持任意同币种，默认人民币/美元按传入值计算）。"""
+    """计算送评经济账（支持任意同币种）。"""
     raw = max(0.0, float(raw_price or 0))
     p10 = max(0.0, float(psa10_price or 0))
     fee = max(0.0, float(grading_fee or 0))
@@ -35,6 +39,7 @@ def compute_grading_roi(
             "psa10_price": p10,
             "grading_fee": fee,
             "gem_rate": rate,
+            "price_source": price_source,
         }
 
     multiplier = round(p10 / raw, 2)
@@ -62,7 +67,60 @@ def compute_grading_roi(
         "net_if_10": net_if_10,
         "net_if_miss": net_if_miss,
         "expected_value": expected_value,
+        "price_source": price_source,
     }
+
+
+def _resolve_psa10_price(conn, row, ns: Dict[str, Any]) -> Tuple[float, str]:
+    """三级自动获取 PSA 10 参考价：L1 本地实盘 -> L2 scrapling 实时 -> L3 行业保守倍率估算。"""
+    keys = row.keys()
+    raw_price = float(row["est_raw_price"] or 0) if "est_raw_price" in keys else 0.0
+    stored_p10 = float(row["psa10_price"] or 0) if "psa10_price" in keys else 0.0
+    if stored_p10 > 0:
+        return stored_p10, "卡片已存 PSA 10 参考价"
+
+    card_id = row["card_id"] if "card_id" in keys else ""
+    player = str(row["player"] or "") if "player" in keys else ""
+    year_set = str(row["year_set"] or "") if "year_set" in keys else ""
+    serial = str(row["serial"] or "") if "serial" in keys else ""
+    is_auto = bool(row["is_auto"]) if "is_auto" in keys else False
+
+    # L1: 查本地 market_sales 同款 PSA 10 实盘成交
+    try:
+        r = conn.execute(
+            "SELECT price, sold_date FROM market_sales "
+            "WHERE card_id = ? AND price > 0 "
+            "AND (UPPER(title) LIKE '%PSA 10%' OR UPPER(title) LIKE '%PSA10%') "
+            "ORDER BY sold_date DESC LIMIT 1",
+            (card_id,),
+        ).fetchone()
+        if r and float(r["price"] or 0) > 0:
+            return round(float(r["price"]), 2), f"本地实盘 PSA 10（{r['sold_date'] or '近期'}）"
+    except Exception:
+        pass
+
+    # L2: 尝试调用现成 scrapling 服务实时查一次 PSA 10 成交（不阻塞主流程，超时 6s）
+    scrapling_post = ns.get("_scrapling_post")
+    if callable(scrapling_post) and player and year_set:
+        try:
+            q = f"{year_set} {player.split('(')[0].strip()} PSA 10".strip()
+            one, _ = scrapling_post("/api/card/valuation", {"keyword": q, "max_history": 15}, timeout=6)
+            if one and one.get("status") == "success":
+                for sale in (one.get("recent_sales") or []):
+                    title = str(sale.get("title") or "").upper()
+                    price = float(sale.get("price") or 0)
+                    if price > 0 and ("PSA 10" in title or "PSA10" in title):
+                        return round(price, 2), "实时二级市场 PSA 10 成交"
+        except Exception as exc:
+            logger.debug("scrapling PSA 10 查价跳过：%s", exc)
+
+    # L3: 行业保守倍率兜底（明确标注为估算，支持报告页随时手动微调）
+    if raw_price > 0:
+        is_low_serial = bool(re.search(r"/\s*([1-9]|[1-4]\d|50)\b", serial))
+        mult = 1.8 if (is_auto or is_low_serial) else 2.5
+        return round(raw_price * mult, 2), f"行业倍率估算（裸卡 ×{mult}，可在下方手动修改）"
+
+    return 0.0, ""
 
 
 def _ensure_grading_lab_path() -> Optional[str]:
@@ -75,9 +133,6 @@ def _ensure_grading_lab_path() -> Optional[str]:
                 sys.path.insert(0, cand)
             return cand
     return None
-
-
-import contextlib
 
 
 @contextlib.contextmanager
@@ -126,26 +181,44 @@ def _run_grading_lab_full(
     back_path: Optional[str],
     card_name: str = "Card",
     calibrated_centering: Optional[float] = None,
+    lr_left: Optional[float] = None,
+    tb_top: Optional[float] = None,
+    render_html: bool = False,
 ) -> Optional[Dict[str, Any]]:
-    """调用 grading-lab/app/pipeline.py 的 analyze() 并返回结构化结果与 AnalysisResult。"""
+    """在同一次隔离上下文中运行 pipeline.analyze()（及可选 ReportRenderer），确保 Enum 100% 一致。"""
     if not front_path or not os.path.exists(front_path):
         return None
     try:
         import cv2
+
         front_img = cv2.imread(front_path)
         if front_img is None:
             return None
         back_img = cv2.imread(back_path) if (back_path and os.path.exists(back_path)) else None
 
         centering_override = None
-        if calibrated_centering is not None:
-            worst = 50.0 if calibrated_centering >= 9.8 else (56.0 if calibrated_centering >= 9.0 else 62.0)
+        if lr_left is not None and tb_top is not None:
+            l_pct = round(max(1.0, min(99.0, float(lr_left))), 1)
+            r_pct = round(100.0 - l_pct, 1)
+            t_pct = round(max(1.0, min(99.0, float(tb_top))), 1)
+            b_pct = round(100.0 - t_pct, 1)
             centering_override = {
-                "front_lr": (worst, round(100.0 - worst, 1)),
-                "front_tb": (worst, round(100.0 - worst, 1)),
+                "lr_ratio": f"{l_pct:g}/{r_pct:g}",
+                "tb_ratio": f"{t_pct:g}/{b_pct:g}",
+                "lr_worst": max(l_pct, r_pct),
+                "tb_worst": max(t_pct, b_pct),
+            }
+        elif calibrated_centering is not None:
+            worst = 50.0 if calibrated_centering >= 9.8 else (56.0 if calibrated_centering >= 9.0 else 62.0)
+            other = round(100.0 - worst, 1)
+            centering_override = {
+                "lr_ratio": f"{worst:g}/{other:g}",
+                "tb_ratio": f"{worst:g}/{other:g}",
+                "lr_worst": worst,
+                "tb_worst": worst,
             }
 
-        with _grading_lab_env() as (lab_pipeline, _):
+        with _grading_lab_env() as (lab_pipeline, lab_render):
             if lab_pipeline is None:
                 return None
             res = lab_pipeline.analyze(
@@ -156,36 +229,45 @@ def _run_grading_lab_full(
                 make_evidence=True,
                 vision=True,
             )
-        rpt = res.report
+            rpt = res.report
 
-        def _dim_val(name: str, default: float = 10.0) -> float:
-            d = rpt.dimension(name)
-            return round(float(d.subgrade), 2) if d is not None else default
+            def _dim_val(name: str, default: float = 10.0) -> float:
+                d = rpt.dimension(name)
+                return round(float(d.subgrade), 2) if d is not None else default
 
-        preds = dict(rpt.predictions or {})
-        return {
-            "analysis": res,
-            "summary": {
-                "source": "grading_lab",
-                "overall_score": round(float(rpt.overall), 2),
-                "centering_score": _dim_val("centering"),
-                "corners_score": _dim_val("corners"),
-                "edges_score": _dim_val("edges"),
-                "surface_score": _dim_val("surface"),
-                "psa_est": preds.get("PSA", round(float(rpt.overall))),
-                "bgs_est": preds.get("BGS", round(float(rpt.overall), 1)),
-                "tag_est": preds.get("CGC", round(float(rpt.overall))),
-                "signals_count": len(rpt.signals or []),
-                "zones_inspected": len(res.vision.zones_inspected) if res.vision else 0,
-            },
-        }
+            preds = dict(rpt.predictions or {})
+            html_out = None
+            if render_html and lab_render is not None:
+                imgs = {}
+                if getattr(res, "front_aligned", None) is not None:
+                    imgs["card"] = lab_render._data_uri(res.front_aligned)
+                for k, v in (getattr(res, "evidence", None) or {}).items():
+                    imgs[k] = lab_render._data_uri(v) if hasattr(v, "shape") else v
+                html_out = lab_render.ReportRenderer().render_html(rpt, images=imgs)
+
+            return {
+                "html": html_out,
+                "summary": {
+                    "source": "grading_lab",
+                    "overall_score": round(float(rpt.overall), 2),
+                    "centering_score": _dim_val("centering"),
+                    "corners_score": _dim_val("corners"),
+                    "edges_score": _dim_val("edges"),
+                    "surface_score": _dim_val("surface"),
+                    "psa_est": preds.get("PSA", round(float(rpt.overall))),
+                    "bgs_est": preds.get("BGS", round(float(rpt.overall), 1)),
+                    "tag_est": preds.get("CGC", round(float(rpt.overall))),
+                    "signals_count": len(rpt.signals or []),
+                    "zones_inspected": len(res.vision.zones_inspected) if res.vision else 0,
+                },
+            }
     except Exception as exc:
         logger.warning("grading-lab 管线调用失败，降级返回：%s", exc)
         return None
 
 
 def _try_run_grading_lab(front_path: Optional[str], back_path: Optional[str]) -> Optional[Dict[str, Any]]:
-    """兼容旧单元测试入口。"""
+    """兼容单元测试入口。"""
     full = _run_grading_lab_full(front_path, back_path)
     return full["summary"] if full is not None else None
 
@@ -196,6 +278,7 @@ def _inject_roi_and_print_bar(html: str, roi: Dict[str, Any]) -> str:
     p10 = float(roi.get("psa10_price") or 0)
     fee = float(roi.get("grading_fee") or 250)
     rate = round(float(roi.get("gem_rate") or 0.55) * 100)
+    src_note = roi.get("price_source") or "可自由修改下方价格实时重算"
 
     roi_section = f"""
 <style>
@@ -214,7 +297,10 @@ def _inject_roi_and_print_bar(html: str, roi: Dict[str, Any]) -> str:
   <button class="cv-print-btn" onclick="window.print()">🖨️ 打印 / 导出 PDF</button>
 </div>
 <section class="cv-roi-card">
-  <h3 style="margin:0 0 6px;font-size:15px;color:#34d399">💰 送评 ROI 经济账（支持实时调参）</h3>
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+    <h3 style="margin:0;font-size:15px;color:#34d399">💰 送评 ROI 经济账（支持实时调参）</h3>
+    <span style="font-size:11px;color:#94a3b8">PSA 10 价格来源：{src_note}</span>
+  </div>
   <div class="cv-roi-grid">
     <div><label>裸卡估值 (¥)</label><input id="roi-raw" type="number" value="{raw}" oninput="recalcRoi()"></div>
     <div><label>PSA 10 参考价 (¥)</label><input id="roi-p10" type="number" value="{p10}" oninput="recalcRoi()"></div>
@@ -253,7 +339,7 @@ recalcRoi();
 
 
 def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
-    """将 /api/cards/{card_id}/pregrade 与 /report 路由挂载到 FastAPI app。"""
+    """将 /api/cards/{card_id}/pregrade、/report 与 /leaderboard 路由挂载到 FastAPI app。"""
     app = ns.get("app")
     get_db = ns.get("get_db")
     if app is None or get_db is None:
@@ -274,6 +360,8 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
         grading_fee: float = Query(250.0, ge=0),
         gem_rate: float = Query(0.55, ge=0.0, le=1.0),
         calibrated_centering: Optional[float] = Query(None, ge=0.0, le=10.0),
+        lr_left: Optional[float] = Query(None, ge=1.0, le=99.0),
+        tb_top: Optional[float] = Query(None, ge=1.0, le=99.0),
     ):
         conn = get_db()
         try:
@@ -283,7 +371,7 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
 
             keys = row.keys()
             raw_price = float(row["est_raw_price"] or 0) if "est_raw_price" in keys else 0.0
-            psa10_price = float(row["psa10_price"] or 0) if "psa10_price" in keys else 0.0
+            psa10_price, price_source = _resolve_psa10_price(conn, row, ns)
             player = row["player"] if "player" in keys else card_id
             year_set = row["year_set"] if "year_set" in keys else ""
             card_name = f"{player} · {year_set}".strip(" ·")
@@ -298,6 +386,9 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
                 back_photo,
                 card_name=card_name,
                 calibrated_centering=calibrated_centering,
+                lr_left=lr_left,
+                tb_top=tb_top,
+                render_html=False,
             )
             if full is not None:
                 lab_res = full["summary"]
@@ -319,9 +410,9 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
                 psa10_price=psa10_price,
                 grading_fee=grading_fee,
                 gem_rate=gem_rate,
+                price_source=price_source,
             )
 
-            import datetime as _dt
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS pregrade_results ("
                 "card_id TEXT PRIMARY KEY, source TEXT, overall_score REAL, "
@@ -363,6 +454,8 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
         grading_fee: float = Query(250.0, ge=0),
         gem_rate: float = Query(0.55, ge=0.0, le=1.0),
         calibrated_centering: Optional[float] = Query(None, ge=0.0, le=10.0),
+        lr_left: Optional[float] = Query(None, ge=1.0, le=99.0),
+        tb_top: Optional[float] = Query(None, ge=1.0, le=99.0),
     ):
         conn = get_db()
         try:
@@ -371,7 +464,7 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
                 raise HTTPException(status_code=404, detail="卡片不存在")
             keys = row.keys()
             raw_price = float(row["est_raw_price"] or 0) if "est_raw_price" in keys else 0.0
-            psa10_price = float(row["psa10_price"] or 0) if "psa10_price" in keys else 0.0
+            psa10_price, price_source = _resolve_psa10_price(conn, row, ns)
             player = row["player"] if "player" in keys else card_id
             year_set = row["year_set"] if "year_set" in keys else ""
             card_name = f"{player} · {year_set}".strip(" ·")
@@ -382,18 +475,18 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
         finally:
             conn.close()
 
-        roi = compute_grading_roi(raw_price, psa10_price, grading_fee, gem_rate)
-        full = _run_grading_lab_full(front_photo, back_photo, card_name=card_name, calibrated_centering=calibrated_centering)
-        if full is not None:
-            ar = full["analysis"]
-            with _grading_lab_env() as (_, lab_render):
-                imgs = {}
-                if getattr(ar, "front_aligned", None) is not None:
-                    imgs["card"] = lab_render._data_uri(ar.front_aligned)
-                for k, v in (getattr(ar, "evidence", None) or {}).items():
-                    imgs[k] = lab_render._data_uri(v) if hasattr(v, "shape") else v
-                html = lab_render.ReportRenderer().render_html(ar.report, images=imgs)
-            return HTMLResponse(content=_inject_roi_and_print_bar(html, roi))
+        roi = compute_grading_roi(raw_price, psa10_price, grading_fee, gem_rate, price_source=price_source)
+        full = _run_grading_lab_full(
+            front_photo,
+            back_photo,
+            card_name=card_name,
+            calibrated_centering=calibrated_centering,
+            lr_left=lr_left,
+            tb_top=tb_top,
+            render_html=True,
+        )
+        if full is not None and full.get("html"):
+            return HTMLResponse(content=_inject_roi_and_print_bar(full["html"], roi))
 
         return HTMLResponse(content="<html><body><h3>未找到卡片正面照片，无法生成报告</h3></body></html>", status_code=400)
 

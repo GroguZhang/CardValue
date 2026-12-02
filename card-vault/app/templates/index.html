@@ -1176,6 +1176,7 @@
                 <div class="d-flex gap-2 flex-wrap">
                   <select class="form-select form-select-sm bg-dark text-white border-secondary w-auto" id="pg-corners-select" onchange="recalcOverallGrade()">
                     <option value="10">完好锋利 (10 分) - 无任何肉眼白边钝化</option>
+                    <option value="9.5">极轻微触碰 (9.5 分) - 放大可见细微角尖白点</option>
                     <option value="9">微瑕 (9 分) - 仅单角微小针尖白点</option>
                     <option value="8">轻度钝角/小白点 (8 分) - 明显反光微白</option>
                     <option value="7">明显卷角/磕碰 (7 分) - 边角分层微折</option>
@@ -1194,6 +1195,7 @@
                 <div class="d-flex gap-2 flex-wrap">
                   <select class="form-select form-select-sm bg-dark text-white border-secondary w-auto" id="pg-edges-select" onchange="recalcOverallGrade()">
                     <option value="10">整齐平滑 (10 分) - 切割边缘无掉漆</option>
+                    <option value="9.5">极轻微毛刺 (9.5 分) - 放大可见细微切边</option>
                     <option value="9">微小原厂毛刺 (9 分) - 不影响整体视觉</option>
                     <option value="8">轻微白边/掉漆 (8 分) - 局部边缘露白</option>
                     <option value="7">多处磕碰掉漆 (7 分) - 明显切割缺陷</option>
@@ -1212,6 +1214,7 @@
                 <div class="d-flex gap-2 flex-wrap">
                   <select class="form-select form-select-sm bg-dark text-white border-secondary w-auto" id="pg-surface-select" onchange="recalcOverallGrade()">
                     <option value="10">镜面纯净 (10 分) - 无划痕/印刷线/压痕</option>
+                    <option value="9.5">极轻微印纹 (9.5 分) - 特定光线下细微痕迹</option>
                     <option value="9">轻微出厂细线 (9 分) - 强光特定角度可见</option>
                     <option value="8">轻微划伤/小白坑 (8 分) - 肉眼可见细痕</option>
                     <option value="6">折痕/明显凹坑 (6 分) - 存在硬伤压痕</option>
@@ -5494,12 +5497,12 @@
       let verdictTitle = "Gem Mint 卓越品相";
       let advice = "四维均达高分标准，强烈建议送评 PSA 冲击 10 分。预计送评增值显著高于评级成本。";
       
-      if (overall >= 9.5) {
+      if (overall >= 9.8) {
         gradeText = "PSA 10 (Gem Mint)";
         verdictTitle = "💎 冲 10 黄金状态";
         advice = "💎 完美品相！四维满足 PSA 10 严苛标准，强烈建议送评 PSA！";
-      } else if (overall >= 8.5) {
-        gradeText = "PSA 9 (Mint)";
+      } else if (overall >= 9.0) {
+        gradeText = overall >= 9.5 ? "PSA 9 / BGS 9.5" : "PSA 9 (Mint)";
         verdictTitle = "🟢 优良保 9 冲 10";
         advice = "🟢 整体品相优秀，保 9 概率极大；重点复核最低分维度（" + (lowest === cr ? "四角" : lowest === ed ? "边缘" : lowest === sf ? "卡面" : "居中") + "），视卡片价值决定是否送评。";
       } else if (overall >= 7.5) {
@@ -7200,10 +7203,20 @@
       const cardId = typeof DETAIL_CID !== 'undefined' ? DETAIL_CID : null;
       if (!cardId) return;
       let url = `/api/cards/${encodeURIComponent(cardId)}/pregrade/report`;
-      const _cs = typeof PREGRADE_STATE !== 'undefined' && PREGRADE_STATE.centering ? (typeof PREGRADE_STATE.centering === 'object' ? PREGRADE_STATE.centering.score : PREGRADE_STATE.centering) : null;
-      if (_cs !== null && !isNaN(Number(_cs))) {
-        url += `?calibrated_centering=${encodeURIComponent(Number(_cs))}`;
+      const params = [];
+      const cen = typeof PREGRADE_STATE !== 'undefined' ? PREGRADE_STATE.centering : null;
+      if (cen && typeof cen === 'object') {
+        if (cen.left && cen.right && (cen.left + cen.right) > 0) {
+          params.push(`lr_left=${encodeURIComponent((cen.left / (cen.left + cen.right) * 100).toFixed(1))}`);
+        }
+        if (cen.top && cen.bottom && (cen.top + cen.bottom) > 0) {
+          params.push(`tb_top=${encodeURIComponent((cen.top / (cen.top + cen.bottom) * 100).toFixed(1))}`);
+        }
+        if (!params.length && cen.score && !isNaN(Number(cen.score))) {
+          params.push(`calibrated_centering=${encodeURIComponent(Number(cen.score))}`);
+        }
       }
+      if (params.length) url += '?' + params.join('&');
       window.open(url, '_blank');
     }
   </script>
