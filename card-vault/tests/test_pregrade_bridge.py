@@ -40,3 +40,22 @@ def test_pregrade_endpoint_contract(client):
     assert body["status"] == "success"
     assert "pregrade" in body
     assert "roi" in body
+
+
+def test_try_run_grading_lab_real_engine(tmp_path):
+    import os
+    import sys
+    import cv2
+    from app.pregrade_bridge import _try_run_grading_lab
+
+    lab_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "grading-lab"))
+    sys.path.insert(0, lab_root)
+    from tests.synthetic import make_card
+
+    front_path = tmp_path / "synthetic_front.jpg"
+    cv2.imwrite(str(front_path), make_card(52.0, 50.0, seed=7).image)
+
+    res = _try_run_grading_lab(str(front_path), None)
+    assert res is not None
+    assert res["source"] == "grading_lab"
+    assert "overall_score" in res

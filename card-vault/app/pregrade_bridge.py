@@ -7,8 +7,10 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
+import subprocess
 import sys
 from typing import Any, Dict, Optional
 
@@ -65,36 +67,77 @@ def compute_grading_roi(
     }
 
 
-def _try_run_grading_lab(front_path: Optional[str], back_path: Optional[str]) -> Optional[Dict[str, Any]]:
-    """尝试调用同仓库 grading-lab/app/pipeline.py；不可用或无图时返回 None。"""
-    if not front_path or not os.path.exists(front_path):
-        return None
-    lab_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "grading-lab"))
-    if not os.path.isdir(lab_root):
-        return None
-    if lab_root not in sys.path:
-        sys.path.insert(0, lab_root)
-    try:
-        import cv2
-        from app.pipeline import analyze  # type: ignore
+def _find_grading_lab_root() -> Optional[str]:
+    """定位 grading-lab 根目录（兼容 Docker 挂载 /grading-lab 与本地仓库相对路径）。"""
+    candidates = [
+        "/grading-lab",
+        os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "grading-lab")),
+    ]
+    for path in candidates:
+        if os.path.isdir(path) and os.path.exists(os.path.join(path, "app", "pipeline.py")):
+            return path
+    return None
 
-        front_img = cv2.imread(front_path)
-        if front_img is None:
-            return None
-        back_img = cv2.imread(back_path) if (back_path and os.path.exists(back_path)) else None
-        res = analyze(front_img, back_img, signals=[])
-        rpt = res.report
-        return {
-            "source": "grading_lab",
-            "overall_score": round(float(getattr(rpt, "overall_score", 0) or 0), 2),
-            "centering_score": round(float(getattr(rpt, "centering_score", 0) or 0), 2),
-            "corners_score": round(float(getattr(rpt, "corners_score", 0) or 0), 2),
-            "edges_score": round(float(getattr(rpt, "edges_score", 0) or 0), 2),
-            "surface_score": round(float(getattr(rpt, "surface_score", 0) or 0), 2),
-            "psa_est": getattr(rpt, "psa_estimate", None),
-            "bgs_est": getattr(rpt, "bgs_estimate", None),
-            "tag_est": getattr(rpt, "tag_estimate", None),
-        }
+
+def _resolve_photo_path(raw_path: Optional[str]) -> Optional[str]:
+    """解析卡片图片路径，兼容绝对路径、相对路径与 uploads/ 文件名。"""
+    if not raw_path:
+        return None
+    if os.path.exists(raw_path):
+        return raw_path
+    vault_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    for base in (os.path.join(vault_root, "uploads"), vault_root):
+        candidate = os.path.join(base, raw_path)
+        if os.path.exists(candidate):
+            return candidate
+    return None
+
+
+def _try_run_grading_lab(front_path: Optional[str], back_path: Optional[str]) -> Optional[Dict[str, Any]]:
+    """通过隔离子进程调用 grading-lab/app/pipeline.py，避免与 card-vault 的 app 包名冲突。"""
+    resolved_front = _resolve_photo_path(front_path)
+    if not resolved_front:
+        return None
+    lab_root = _find_grading_lab_root()
+    if not lab_root:
+        return None
+    resolved_back = _resolve_photo_path(back_path)
+
+    script = (
+        "import json, sys, cv2\n"
+        "from app.pipeline import analyze\n"
+        "front = cv2.imread(sys.argv[1])\n"
+        "if front is None:\n"
+        "    raise SystemExit(2)\n"
+        "back = cv2.imread(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] else None\n"
+        "res = analyze(front, back, signals=[])\n"
+        "rpt = res.report\n"
+        "print(json.dumps({\n"
+        "    'source': 'grading_lab',\n"
+        "    'overall_score': round(float(getattr(rpt, 'overall_score', 0) or 0), 2),\n"
+        "    'centering_score': round(float(getattr(rpt, 'centering_score', 0) or 0), 2),\n"
+        "    'corners_score': round(float(getattr(rpt, 'corners_score', 0) or 0), 2),\n"
+        "    'edges_score': round(float(getattr(rpt, 'edges_score', 0) or 0), 2),\n"
+        "    'surface_score': round(float(getattr(rpt, 'surface_score', 0) or 0), 2),\n"
+        "    'psa_est': getattr(rpt, 'psa_estimate', None),\n"
+        "    'bgs_est': getattr(rpt, 'bgs_estimate', None),\n"
+        "    'tag_est': getattr(rpt, 'tag_estimate', None),\n"
+        "}))\n"
+    )
+    cmd = [sys.executable, "-c", script, resolved_front]
+    if resolved_back:
+        cmd.append(resolved_back)
+
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=lab_root,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+        return json.loads(proc.stdout.strip().splitlines()[-1])
     except Exception as exc:
         logger.debug("grading-lab 调用跳过，使用降级预评：%s", exc)
         return None
@@ -130,8 +173,12 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
             keys = row.keys()
             raw_price = float(row["est_raw_price"] or 0) if "est_raw_price" in keys else 0.0
             psa10_price = float(row["psa10_price"] or 0) if "psa10_price" in keys else 0.0
-            front_photo = row["front_photo"] if "front_photo" in keys else None
-            back_photo = row["back_photo"] if "back_photo" in keys else None
+            front_photo = (row["img_front"] if "img_front" in keys else None) or (
+                row["front_photo"] if "front_photo" in keys else None
+            )
+            back_photo = (row["img_back"] if "img_back" in keys else None) or (
+                row["back_photo"] if "back_photo" in keys else None
+            )
 
             lab_res = _try_run_grading_lab(front_photo, back_photo)
             if lab_res is None:
