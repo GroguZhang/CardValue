@@ -77,14 +77,19 @@ def _ensure_grading_lab_path() -> Optional[str]:
     return None
 
 
-def _import_grading_lab_modules():
-    """隔离加载 grading-lab 的 app.pipeline 与 app.report_render，避免与 card-vault 的 app 包冲突。"""
+import contextlib
+
+
+@contextlib.contextmanager
+def _grading_lab_env():
+    """在 with 块期间隔离加载 grading-lab 的 app 包，退出时恢复 card-vault 的 app 包。"""
     import importlib
     import importlib.util
 
     lab_root = _ensure_grading_lab_path()
     if lab_root is None:
-        return None, None
+        yield None, None
+        return
     saved_app = sys.modules.get("app")
     saved_sub = {k: v for k, v in sys.modules.items() if k.startswith("app.")}
     try:
@@ -107,7 +112,7 @@ def _import_grading_lab_modules():
 
         lab_pipeline = importlib.import_module("app.pipeline")
         lab_render = importlib.import_module("app.report_render")
-        return lab_pipeline, lab_render
+        yield lab_pipeline, lab_render
     finally:
         for k in [k for k in sys.modules if k == "app" or k.startswith("app.")]:
             sys.modules.pop(k, None)
@@ -127,11 +132,6 @@ def _run_grading_lab_full(
         return None
     try:
         import cv2
-        lab_pipeline, _ = _import_grading_lab_modules()
-        if lab_pipeline is None:
-            return None
-        analyze = lab_pipeline.analyze
-
         front_img = cv2.imread(front_path)
         if front_img is None:
             return None
@@ -139,21 +139,23 @@ def _run_grading_lab_full(
 
         centering_override = None
         if calibrated_centering is not None:
-            # 将 4 维预评校准分数映射为对应的居中度百分比传给 grading-lab
             worst = 50.0 if calibrated_centering >= 9.8 else (56.0 if calibrated_centering >= 9.0 else 62.0)
             centering_override = {
                 "front_lr": (worst, round(100.0 - worst, 1)),
                 "front_tb": (worst, round(100.0 - worst, 1)),
             }
 
-        res = analyze(
-            front_img,
-            back_img,
-            card_name=card_name,
-            centering_override=centering_override,
-            make_evidence=True,
-            vision=True,
-        )
+        with _grading_lab_env() as (lab_pipeline, _):
+            if lab_pipeline is None:
+                return None
+            res = lab_pipeline.analyze(
+                front_img,
+                back_img,
+                card_name=card_name,
+                centering_override=centering_override,
+                make_evidence=True,
+                vision=True,
+            )
         rpt = res.report
 
         def _dim_val(name: str, default: float = 10.0) -> float:
@@ -383,8 +385,8 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
         roi = compute_grading_roi(raw_price, psa10_price, grading_fee, gem_rate)
         full = _run_grading_lab_full(front_photo, back_photo, card_name=card_name, calibrated_centering=calibrated_centering)
         if full is not None:
-            _, lab_render = _import_grading_lab_modules()
-            html = lab_render.ReportRenderer().render_html(full["analysis"])
+            with _grading_lab_env() as (_, lab_render):
+                html = lab_render.ReportRenderer().render_html(full["analysis"])
             return HTMLResponse(content=_inject_roi_and_print_bar(html, roi))
 
         return HTMLResponse(content="<html><body><h3>未找到卡片正面照片，无法生成报告</h3></body></html>", status_code=400)
