@@ -162,7 +162,7 @@ def _run_grading_lab_full(
             d = rpt.dimension(name)
             return round(float(d.subgrade), 2) if d is not None else default
 
-        preds = {p.company: p.value for p in (rpt.predictions or [])}
+        preds = dict(rpt.predictions or {})
         return {
             "analysis": res,
             "summary": {
