@@ -385,8 +385,14 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
         roi = compute_grading_roi(raw_price, psa10_price, grading_fee, gem_rate)
         full = _run_grading_lab_full(front_photo, back_photo, card_name=card_name, calibrated_centering=calibrated_centering)
         if full is not None:
+            ar = full["analysis"]
             with _grading_lab_env() as (_, lab_render):
-                html = lab_render.ReportRenderer().render_html(full["analysis"])
+                imgs = {}
+                if getattr(ar, "front_aligned", None) is not None:
+                    imgs["card"] = ar.front_aligned
+                for k, v in (getattr(ar, "evidence", None) or {}).items():
+                    imgs[k] = v
+                html = lab_render.ReportRenderer().render_html(ar.report, images=imgs)
             return HTMLResponse(content=_inject_roi_and_print_bar(html, roi))
 
         return HTMLResponse(content="<html><body><h3>未找到卡片正面照片，无法生成报告</h3></body></html>", status_code=400)
