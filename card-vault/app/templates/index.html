@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -7167,7 +7167,7 @@
   </div>
   <script>
     async function openAiPregradeRoiModal() {
-      const cardId = window.currentDetailCardId || (document.getElementById('detail-card-id') && document.getElementById('detail-card-id').value);
+      const cardId = typeof DETAIL_CID !== 'undefined' ? DETAIL_CID : null;
       if (!cardId) return;
       const el = document.getElementById('aiPregradeRoiResult');
       el.innerHTML = '正在测算...';
