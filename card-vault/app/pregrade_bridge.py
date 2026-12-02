@@ -143,8 +143,53 @@ def _try_run_grading_lab(front_path: Optional[str], back_path: Optional[str]) ->
         return None
 
 
+def _ensure_pregrade_table(conn: Any) -> None:
+    """确保 card_pregrades 持久化表存在。"""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS card_pregrades (
+            card_id TEXT PRIMARY KEY,
+            source TEXT,
+            overall_score REAL DEFAULT 0,
+            centering_score REAL DEFAULT 0,
+            corners_score REAL DEFAULT 0,
+            edges_score REAL DEFAULT 0,
+            surface_score REAL DEFAULT 0,
+            psa_est REAL,
+            bgs_est REAL,
+            tag_est REAL,
+            raw_price REAL DEFAULT 0,
+            psa10_price REAL DEFAULT 0,
+            grading_fee REAL DEFAULT 250,
+            gem_rate REAL DEFAULT 0.55,
+            expected_value REAL DEFAULT 0,
+            net_if_10 REAL DEFAULT 0,
+            worth_grading INTEGER DEFAULT 0,
+            verdict TEXT DEFAULT '',
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
+
+def _lookup_psa10_from_history(conn: Any, card_id: str) -> float:
+    """当 cards 表未记录 psa10_price 时，尝试从 card_price_history 读取最近 PSA 10 均价。"""
+    try:
+        row = conn.execute(
+            """
+            SELECT median_rmb FROM card_price_history
+            WHERE card_id = ? AND UPPER(grade_bucket) LIKE '%10%' AND median_rmb > 0
+            ORDER BY timestamp DESC, id DESC LIMIT 1
+            """,
+            (card_id,),
+        ).fetchone()
+        return float(row[0] or 0) if row else 0.0
+    except Exception:
+        return 0.0
+
+
 def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
-    """将 /api/cards/{card_id}/pregrade 路由挂载到 FastAPI app。"""
+    """将 /api/cards/{card_id}/pregrade 与 /api/pregrade/leaderboard 路由挂载到 FastAPI app。"""
     app = ns.get("app")
     get_db = ns.get("get_db")
     if app is None or get_db is None:
@@ -173,6 +218,8 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
             keys = row.keys()
             raw_price = float(row["est_raw_price"] or 0) if "est_raw_price" in keys else 0.0
             psa10_price = float(row["psa10_price"] or 0) if "psa10_price" in keys else 0.0
+            if psa10_price <= 0:
+                psa10_price = _lookup_psa10_from_history(conn, card_id)
             front_photo = (row["img_front"] if "img_front" in keys else None) or (
                 row["front_photo"] if "front_photo" in keys else None
             )
@@ -201,12 +248,70 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
                 gem_rate=gem_rate,
             )
 
+            _ensure_pregrade_table(conn)
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO card_pregrades (
+                    card_id, source, overall_score, centering_score, corners_score,
+                    edges_score, surface_score, psa_est, bgs_est, tag_est,
+                    raw_price, psa10_price, grading_fee, gem_rate,
+                    expected_value, net_if_10, worth_grading, verdict, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                """,
+                (
+                    card_id,
+                    lab_res.get("source"),
+                    lab_res.get("overall_score", 0),
+                    lab_res.get("centering_score", 0),
+                    lab_res.get("corners_score", 0),
+                    lab_res.get("edges_score", 0),
+                    lab_res.get("surface_score", 0),
+                    lab_res.get("psa_est"),
+                    lab_res.get("bgs_est"),
+                    lab_res.get("tag_est"),
+                    roi.get("raw_price", 0),
+                    roi.get("psa10_price", 0),
+                    roi.get("grading_fee", 250.0),
+                    roi.get("gem_rate", 0.55),
+                    roi.get("expected_value", 0),
+                    roi.get("net_if_10", 0),
+                    1 if roi.get("worth_grading") else 0,
+                    roi.get("verdict", roi.get("reason", "")),
+                ),
+            )
+            conn.commit()
+
             return {
                 "status": "success",
                 "card_id": card_id,
                 "pregrade": lab_res,
                 "roi": roi,
             }
+        finally:
+            conn.close()
+
+    @router.get("/api/pregrade/leaderboard")
+    def pregrade_leaderboard(
+        limit: int = Query(20, ge=1, le=100),
+        only_worth: bool = Query(False),
+    ):
+        conn = get_db()
+        try:
+            _ensure_pregrade_table(conn)
+            where = "WHERE p.worth_grading = 1" if only_worth else ""
+            rows = conn.execute(
+                f"""
+                SELECT p.*, c.player, c.year_set, c.card_type, c.serial, c.status
+                FROM card_pregrades p
+                LEFT JOIN cards c ON p.card_id = c.card_id
+                {where}
+                ORDER BY p.worth_grading DESC, p.expected_value DESC, p.overall_score DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            items = [dict(r) for r in rows]
+            return {"status": "success", "count": len(items), "items": items}
         finally:
             conn.close()
 
