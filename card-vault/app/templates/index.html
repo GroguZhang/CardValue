@@ -7182,8 +7182,9 @@
       new bootstrap.Modal(document.getElementById('aiPregradeRoiModal')).show();
       try {
         let url = `/api/cards/${encodeURIComponent(cardId)}/pregrade`;
-        if (useCalibrated && typeof PREGRADE_STATE !== 'undefined' && PREGRADE_STATE.centering) {
-          url += `?calibrated_centering=${encodeURIComponent(PREGRADE_STATE.centering)}`;
+        const _cs = typeof PREGRADE_STATE !== 'undefined' && PREGRADE_STATE.centering ? (typeof PREGRADE_STATE.centering === 'object' ? PREGRADE_STATE.centering.score : PREGRADE_STATE.centering) : null;
+        if (useCalibrated && _cs !== null && !isNaN(Number(_cs))) {
+          url += `?calibrated_centering=${encodeURIComponent(Number(_cs))}`;
         }
         const res = await fetch(url, { method: 'POST' });
         const data = await res.json();
@@ -7206,8 +7207,9 @@
       const cardId = typeof DETAIL_CID !== 'undefined' ? DETAIL_CID : null;
       if (!cardId) return;
       let url = `/api/cards/${encodeURIComponent(cardId)}/pregrade/report`;
-      if (typeof PREGRADE_STATE !== 'undefined' && PREGRADE_STATE.centering) {
-        url += `?calibrated_centering=${encodeURIComponent(PREGRADE_STATE.centering)}`;
+      const _cs = typeof PREGRADE_STATE !== 'undefined' && PREGRADE_STATE.centering ? (typeof PREGRADE_STATE.centering === 'object' ? PREGRADE_STATE.centering.score : PREGRADE_STATE.centering) : null;
+      if (_cs !== null && !isNaN(Number(_cs))) {
+        url += `?calibrated_centering=${encodeURIComponent(Number(_cs))}`;
       }
       window.open(url, '_blank');
     }
