@@ -1,16 +1,14 @@
 ﻿# -*- coding: utf-8 -*-
 """AI 预评级与送评 ROI 测算桥接模块。
 
-将 grading-lab 的透视矫正、居中度测量与四层评分能力桥接进 card-vault，
-并结合实盘裸卡/PSA 10 价格计算「值不值得送评」ROI 经济账。
+直接调用 grading-lab 原生管线（pipeline.analyze + ReportRenderer），
+生成与 CardGrade.io 对标的完整暗黑专业报告，并结合实盘价格计算送评 ROI。
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import os
-import subprocess
 import sys
 from typing import Any, Dict, Optional
 
@@ -67,131 +65,147 @@ def compute_grading_roi(
     }
 
 
-def _find_grading_lab_root() -> Optional[str]:
-    """定位 grading-lab 根目录（兼容 Docker 挂载 /grading-lab 与本地仓库相对路径）。"""
-    candidates = [
-        "/grading-lab",
+def _ensure_grading_lab_path() -> Optional[str]:
+    for cand in (
         os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "grading-lab")),
-    ]
-    for path in candidates:
-        if os.path.isdir(path) and os.path.exists(os.path.join(path, "app", "pipeline.py")):
-            return path
+        "/grading-lab",
+    ):
+        if os.path.isdir(cand):
+            if cand not in sys.path:
+                sys.path.insert(0, cand)
+            return cand
     return None
 
 
-def _resolve_photo_path(raw_path: Optional[str]) -> Optional[str]:
-    """解析卡片图片路径，兼容绝对路径、相对路径与 uploads/ 文件名。"""
-    if not raw_path:
+def _run_grading_lab_full(
+    front_path: Optional[str],
+    back_path: Optional[str],
+    card_name: str = "Card",
+    calibrated_centering: Optional[float] = None,
+) -> Optional[Dict[str, Any]]:
+    """调用 grading-lab/app/pipeline.py 的 analyze() 并返回结构化结果与 AnalysisResult。"""
+    if not front_path or not os.path.exists(front_path):
         return None
-    if os.path.exists(raw_path):
-        return raw_path
-    vault_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    for base in (os.path.join(vault_root, "uploads"), vault_root):
-        candidate = os.path.join(base, raw_path)
-        if os.path.exists(candidate):
-            return candidate
-    return None
-
-
-def _try_run_grading_lab(front_path: Optional[str], back_path: Optional[str]) -> Optional[Dict[str, Any]]:
-    """通过隔离子进程调用 grading-lab/app/pipeline.py，避免与 card-vault 的 app 包名冲突。"""
-    resolved_front = _resolve_photo_path(front_path)
-    if not resolved_front:
+    if _ensure_grading_lab_path() is None:
         return None
-    lab_root = _find_grading_lab_root()
-    if not lab_root:
-        return None
-    resolved_back = _resolve_photo_path(back_path)
-
-    script = (
-        "import json, sys, cv2\n"
-        "from app.pipeline import analyze\n"
-        "front = cv2.imread(sys.argv[1])\n"
-        "if front is None:\n"
-        "    raise SystemExit(2)\n"
-        "back = cv2.imread(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] else None\n"
-        "res = analyze(front, back, signals=[])\n"
-        "rpt = res.report\n"
-        "subs = getattr(rpt, 'subgrades', {}) or {}\n"
-        "preds = getattr(rpt, 'predictions', {}) or {}\n"
-        "print(json.dumps({\n"
-        "    'source': 'grading_lab',\n"
-        "    'overall_score': round(float(getattr(rpt, 'overall', 0) or 0), 2),\n"
-        "    'centering_score': round(float(subs.get('centering', 0) or 0), 2),\n"
-        "    'corners_score': round(float(subs.get('corners', 0) or 0), 2),\n"
-        "    'edges_score': round(float(subs.get('edges', 0) or 0), 2),\n"
-        "    'surface_score': round(float(subs.get('surface', 0) or 0), 2),\n"
-        "    'psa_est': preds.get('PSA'),\n"
-        "    'bgs_est': preds.get('BGS'),\n"
-        "    'tag_est': preds.get('CGC'),\n"
-        "}))\n"
-    )
-    cmd = [sys.executable, "-c", script, resolved_front]
-    if resolved_back:
-        cmd.append(resolved_back)
-
     try:
-        proc = subprocess.run(
-            cmd,
-            cwd=lab_root,
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=True,
+        import cv2
+        from app.pipeline import analyze  # type: ignore
+
+        front_img = cv2.imread(front_path)
+        if front_img is None:
+            return None
+        back_img = cv2.imread(back_path) if (back_path and os.path.exists(back_path)) else None
+
+        centering_override = None
+        if calibrated_centering is not None:
+            # 将 4 维预评校准分数映射为对应的居中度百分比传给 grading-lab
+            worst = 50.0 if calibrated_centering >= 9.8 else (56.0 if calibrated_centering >= 9.0 else 62.0)
+            centering_override = {
+                "front_lr": (worst, round(100.0 - worst, 1)),
+                "front_tb": (worst, round(100.0 - worst, 1)),
+            }
+
+        res = analyze(
+            front_img,
+            back_img,
+            card_name=card_name,
+            centering_override=centering_override,
+            make_evidence=True,
+            vision=True,
         )
-        return json.loads(proc.stdout.strip().splitlines()[-1])
+        rpt = res.report
+
+        def _dim_val(name: str, default: float = 10.0) -> float:
+            d = rpt.dimension(name)
+            return round(float(d.subgrade), 2) if d is not None else default
+
+        preds = {p.company: p.value for p in (rpt.predictions or [])}
+        return {
+            "analysis": res,
+            "summary": {
+                "source": "grading_lab",
+                "overall_score": round(float(rpt.overall), 2),
+                "centering_score": _dim_val("centering"),
+                "corners_score": _dim_val("corners"),
+                "edges_score": _dim_val("edges"),
+                "surface_score": _dim_val("surface"),
+                "psa_est": preds.get("PSA", round(float(rpt.overall))),
+                "bgs_est": preds.get("BGS", round(float(rpt.overall), 1)),
+                "tag_est": preds.get("CGC", round(float(rpt.overall))),
+                "signals_count": len(rpt.signals or []),
+                "zones_inspected": len(res.vision.zones_inspected) if res.vision else 0,
+            },
+        }
     except Exception as exc:
-        logger.debug("grading-lab 调用跳过，使用降级预评：%s", exc)
+        logger.warning("grading-lab 管线调用失败，降级返回：%s", exc)
         return None
 
 
-def _ensure_pregrade_table(conn: Any) -> None:
-    """确保 card_pregrades 持久化表存在。"""
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS card_pregrades (
-            card_id TEXT PRIMARY KEY,
-            source TEXT,
-            overall_score REAL DEFAULT 0,
-            centering_score REAL DEFAULT 0,
-            corners_score REAL DEFAULT 0,
-            edges_score REAL DEFAULT 0,
-            surface_score REAL DEFAULT 0,
-            psa_est REAL,
-            bgs_est REAL,
-            tag_est REAL,
-            raw_price REAL DEFAULT 0,
-            psa10_price REAL DEFAULT 0,
-            grading_fee REAL DEFAULT 250,
-            gem_rate REAL DEFAULT 0.55,
-            expected_value REAL DEFAULT 0,
-            net_if_10 REAL DEFAULT 0,
-            worth_grading INTEGER DEFAULT 0,
-            verdict TEXT DEFAULT '',
-            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-        """
-    )
+def _inject_roi_and_print_bar(html: str, roi: Dict[str, Any]) -> str:
+    """在 ReportRenderer 生成的专业报告中注入交互式送评 ROI 面板与打印 PDF 按钮。"""
+    raw = float(roi.get("raw_price") or 0)
+    p10 = float(roi.get("psa10_price") or 0)
+    fee = float(roi.get("grading_fee") or 250)
+    rate = round(float(roi.get("gem_rate") or 0.55) * 100)
 
-
-def _lookup_psa10_from_history(conn: Any, card_id: str) -> float:
-    """当 cards 表未记录 psa10_price 时，尝试从 card_price_history 读取最近 PSA 10 均价。"""
-    try:
-        row = conn.execute(
-            """
-            SELECT median_rmb FROM card_price_history
-            WHERE card_id = ? AND UPPER(grade_bucket) LIKE '%10%' AND median_rmb > 0
-            ORDER BY timestamp DESC, id DESC LIMIT 1
-            """,
-            (card_id,),
-        ).fetchone()
-        return float(row[0] or 0) if row else 0.0
-    except Exception:
-        return 0.0
+    roi_section = f"""
+<style>
+  .cv-print-bar {{ position:fixed; top:14px; right:18px; z-index:999; display:flex; gap:8px; }}
+  .cv-print-btn {{ background:#10b981; color:#052e16; border:none; padding:9px 16px; border-radius:8px; font-weight:700; cursor:pointer; font-size:13px; box-shadow:0 6px 20px rgba(16,185,129,.35); }}
+  .cv-roi-card {{ max-width:860px; margin:20px auto 40px; background:#0d111a; border:1px solid #1e293b; border-radius:14px; padding:20px 24px; color:#e2e8f0; font-family:-apple-system,BlinkMacSystemFont,'Noto Sans SC',sans-serif; }}
+  .cv-roi-grid {{ display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:14px 0; }}
+  .cv-roi-grid label {{ display:block; font-size:11px; color:#94a3b8; margin-bottom:4px; }}
+  .cv-roi-grid input {{ width:100%; background:#111827; border:1px solid #334155; color:#f8fafc; padding:7px 10px; border-radius:8px; font-size:14px; }}
+  .cv-roi-res {{ display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:12px; background:#111827; padding:12px; border-radius:10px; }}
+  .cv-roi-res div span {{ display:block; font-size:11px; color:#94a3b8; }}
+  .cv-roi-res div b {{ font-size:15px; color:#34d399; }}
+  @media print {{ .no-print {{ display:none !important; }} body {{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }} }}
+</style>
+<div class="cv-print-bar no-print">
+  <button class="cv-print-btn" onclick="window.print()">🖨️ 打印 / 导出 PDF</button>
+</div>
+<section class="cv-roi-card">
+  <h3 style="margin:0 0 6px;font-size:15px;color:#34d399">💰 送评 ROI 经济账（支持实时调参）</h3>
+  <div class="cv-roi-grid">
+    <div><label>裸卡估值 (¥)</label><input id="roi-raw" type="number" value="{raw}" oninput="recalcRoi()"></div>
+    <div><label>PSA 10 参考价 (¥)</label><input id="roi-p10" type="number" value="{p10}" oninput="recalcRoi()"></div>
+    <div><label>评级费 (¥)</label><input id="roi-fee" type="number" value="{fee}" oninput="recalcRoi()"></div>
+  </div>
+  <div class="no-print" style="margin:8px 0">
+    <label style="font-size:12px;color:#94a3b8">我的出 10 把握：<b id="roi-rate-lbl">{rate}%</b></label>
+    <input id="roi-rate" type="range" min="0" max="100" value="{rate}" style="width:100%" oninput="recalcRoi()">
+  </div>
+  <div class="cv-roi-res" id="roi-out"></div>
+</section>
+<script>
+function recalcRoi() {{
+  const raw = parseFloat(document.getElementById('roi-raw').value) || 0;
+  const p10 = parseFloat(document.getElementById('roi-p10').value) || 0;
+  const fee = parseFloat(document.getElementById('roi-fee').value) || 0;
+  const rate = (parseFloat(document.getElementById('roi-rate').value) || 0) / 100;
+  document.getElementById('roi-rate-lbl').textContent = Math.round(rate * 100) + '%';
+  const out = document.getElementById('roi-out');
+  if (raw <= 0 || p10 <= 0) {{
+    out.innerHTML = '<div style="grid-column:span 4;color:#94a3b8;font-size:13px">请输入裸卡与 PSA 10 参考价即可实时测算送评 ROI</div>';
+    return;
+  }}
+  const mult = (p10 / raw).toFixed(2);
+  const net10 = (p10 - raw - fee).toFixed(0);
+  const ev = (rate * (p10 - raw - fee) + (1 - rate) * (-fee)).toFixed(0);
+  const verdict = (ev > 0 && net10 > 0) ? '✅ 值得送评' : '⚠️ 谨慎/不建议';
+  out.innerHTML = `<div><span>决策</span><b>${{verdict}}</b></div><div><span>10分倍数</span><b>${{mult}}x</b></div><div><span>评到10净赚</span><b>¥${{net10}}</b></div><div><span>期望收益(EV)</span><b>¥${{ev}}</b></div>`;
+}}
+recalcRoi();
+</script>
+"""
+    if "</body>" in html:
+        return html.replace("</body>", roi_section + "\n</body>")
+    return html + roi_section
 
 
 def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
-    """将 /api/cards/{card_id}/pregrade 与 /api/pregrade/leaderboard 路由挂载到 FastAPI app。"""
+    """将 /api/cards/{card_id}/pregrade 与 /report 路由挂载到 FastAPI app。"""
     app = ns.get("app")
     get_db = ns.get("get_db")
     if app is None or get_db is None:
@@ -222,17 +236,24 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
             keys = row.keys()
             raw_price = float(row["est_raw_price"] or 0) if "est_raw_price" in keys else 0.0
             psa10_price = float(row["psa10_price"] or 0) if "psa10_price" in keys else 0.0
-            if psa10_price <= 0:
-                psa10_price = _lookup_psa10_from_history(conn, card_id)
-            front_photo = (row["img_front"] if "img_front" in keys else None) or (
-                row["front_photo"] if "front_photo" in keys else None
-            )
-            back_photo = (row["img_back"] if "img_back" in keys else None) or (
-                row["back_photo"] if "back_photo" in keys else None
-            )
+            player = row["player"] if "player" in keys else card_id
+            year_set = row["year_set"] if "year_set" in keys else ""
+            card_name = f"{player} · {year_set}".strip(" ·")
 
-            lab_res = _try_run_grading_lab(front_photo, back_photo)
-            if lab_res is None:
+            f_name = row["img_front"] if "img_front" in keys else None
+            front_photo = os.path.join("/app/uploads", f_name) if f_name else None
+            b_name = row["img_back"] if "img_back" in keys else None
+            back_photo = os.path.join("/app/uploads", b_name) if b_name else None
+
+            full = _run_grading_lab_full(
+                front_photo,
+                back_photo,
+                card_name=card_name,
+                calibrated_centering=calibrated_centering,
+            )
+            if full is not None:
+                lab_res = full["summary"]
+            else:
                 lab_res = {
                     "source": "fallback",
                     "overall_score": 8.5,
@@ -245,59 +266,12 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
                     "tag_est": 8,
                 }
 
-            if calibrated_centering is not None:
-                lab_res["centering_score"] = round(float(calibrated_centering), 2)
-                min_dim = min(
-                    float(lab_res.get("centering_score", 8.5)),
-                    float(lab_res.get("corners_score", 8.5)),
-                    float(lab_res.get("edges_score", 8.5)),
-                    float(lab_res.get("surface_score", 8.5)),
-                )
-                lab_res["overall_score"] = round(min_dim, 2)
-                lab_res["psa_est"] = round(min_dim)
-                lab_res["bgs_est"] = round(min_dim + 0.5, 1) if min_dim <= 9.5 else 10.0
-                lab_res["tag_est"] = round(min_dim)
-                lab_res["calibrated"] = True
-
             roi = compute_grading_roi(
                 raw_price=raw_price,
                 psa10_price=psa10_price,
                 grading_fee=grading_fee,
                 gem_rate=gem_rate,
             )
-
-            _ensure_pregrade_table(conn)
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO card_pregrades (
-                    card_id, source, overall_score, centering_score, corners_score,
-                    edges_score, surface_score, psa_est, bgs_est, tag_est,
-                    raw_price, psa10_price, grading_fee, gem_rate,
-                    expected_value, net_if_10, worth_grading, verdict, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-                """,
-                (
-                    card_id,
-                    lab_res.get("source"),
-                    lab_res.get("overall_score", 0),
-                    lab_res.get("centering_score", 0),
-                    lab_res.get("corners_score", 0),
-                    lab_res.get("edges_score", 0),
-                    lab_res.get("surface_score", 0),
-                    lab_res.get("psa_est"),
-                    lab_res.get("bgs_est"),
-                    lab_res.get("tag_est"),
-                    roi.get("raw_price", 0),
-                    roi.get("psa10_price", 0),
-                    roi.get("grading_fee", 250.0),
-                    roi.get("gem_rate", 0.55),
-                    roi.get("expected_value", 0),
-                    roi.get("net_if_10", 0),
-                    1 if roi.get("worth_grading") else 0,
-                    roi.get("verdict", roi.get("reason", "")),
-                ),
-            )
-            conn.commit()
 
             return {
                 "status": "success",
@@ -308,31 +282,6 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
         finally:
             conn.close()
 
-    @router.get("/api/pregrade/leaderboard")
-    def pregrade_leaderboard(
-        limit: int = Query(20, ge=1, le=100),
-        only_worth: bool = Query(False),
-    ):
-        conn = get_db()
-        try:
-            _ensure_pregrade_table(conn)
-            where = "WHERE p.worth_grading = 1" if only_worth else ""
-            rows = conn.execute(
-                f"""
-                SELECT p.*, c.player, c.year_set, c.card_type, c.serial, c.status
-                FROM card_pregrades p
-                LEFT JOIN cards c ON p.card_id = c.card_id
-                {where}
-                ORDER BY p.worth_grading DESC, p.expected_value DESC, p.overall_score DESC
-                LIMIT ?
-                """,
-                (limit,),
-            ).fetchall()
-            items = [dict(r) for r in rows]
-            return {"status": "success", "count": len(items), "items": items}
-        finally:
-            conn.close()
-
     @router.get("/api/cards/{card_id}/pregrade/report", response_class=HTMLResponse)
     def pregrade_report_html(
         card_id: str,
@@ -340,107 +289,33 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
         gem_rate: float = Query(0.55, ge=0.0, le=1.0),
         calibrated_centering: Optional[float] = Query(None, ge=0.0, le=10.0),
     ):
-        res = pregrade_card(
-            card_id=card_id,
-            grading_fee=grading_fee,
-            gem_rate=gem_rate,
-            calibrated_centering=calibrated_centering,
-        )
         conn = get_db()
         try:
             row = conn.execute("SELECT * FROM cards WHERE card_id = ?", (card_id,)).fetchone()
-            keys = row.keys() if row else []
-            player = row["player"] if row and "player" in keys else card_id
-            year_set = row["year_set"] if row and "year_set" in keys else ""
-            card_type = row["card_type"] if row and "card_type" in keys else ""
-            serial = row["serial"] if row and "serial" in keys else ""
-            img_front = row["img_front"] if row and "img_front" in keys else ""
+            if row is None:
+                raise HTTPException(status_code=404, detail="卡片不存在")
+            keys = row.keys()
+            raw_price = float(row["est_raw_price"] or 0) if "est_raw_price" in keys else 0.0
+            psa10_price = float(row["psa10_price"] or 0) if "psa10_price" in keys else 0.0
+            player = row["player"] if "player" in keys else card_id
+            year_set = row["year_set"] if "year_set" in keys else ""
+            card_name = f"{player} · {year_set}".strip(" ·")
+            f_name = row["img_front"] if "img_front" in keys else None
+            front_photo = os.path.join("/app/uploads", f_name) if f_name else None
+            b_name = row["img_back"] if "img_back" in keys else None
+            back_photo = os.path.join("/app/uploads", b_name) if b_name else None
         finally:
             conn.close()
 
-        p = res["pregrade"]
-        r = res["roi"]
-        overall = float(p["overall_score"])
-        verdict_label = "GEM MINT" if overall >= 9.5 else ("MINT" if overall >= 9 else ("NM-MT" if overall >= 8 else "EX-MT"))
-        dims = [("居中 Centering", p["centering_score"]), ("卡角 Corners", p["corners_score"]), ("边缘 Edges", p["edges_score"]), ("表面 Surface", p["surface_score"])]
-        min_dim_name = min(dims, key=lambda x: float(x[1]))[0]
-        bars_html = "".join(
-            f'<div class="sub-box"><div class="sub-name">{name}</div><div class="sub-val">{val}</div>'
-            f'<div class="bar-bg"><div class="bar-fill" style="width:{min(100, float(val)*10)}%"></div></div></div>'
-            for name, val in dims
-        )
-        img_html = f'<img src="/uploads/{img_front}" alt="{player}">' if img_front else '<div class="no-img">暂无卡面</div>'
-        roi_html = (
-            f'<div class="roi-grid">'
-            f'<div><span>决策结论</span><strong style="color:#34d399">{r["verdict"]} ({r["multiplier"]}x)</strong></div>'
-            f'<div><span>裸卡 / PSA10</span><strong>¥{r["raw_price"]} / ¥{r["psa10_price"]}</strong></div>'
-            f'<div><span>评到10分净赚</span><strong>¥{r["net_if_10"]}</strong></div>'
-            f'<div><span>期望收益 (EV)</span><strong>¥{r["expected_value"]}</strong></div>'
-            f'</div>'
-            if r.get("available")
-            else f'<p class="muted">{r.get("reason", "暂无足够价格数据测算 ROI")}</p>'
-        )
-        html = f"""<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>CardValue Intelligence Grade · {player}</title>
-<style>
-  *{{box-sizing:border-box}}
-  body{{margin:0;background:#07090e;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Inter','Noto Sans SC',sans-serif;line-height:1.6}}
-  .wrap{{max-width:760px;margin:0 auto;padding:28px 18px 60px}}
-  .topbar{{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}}
-  .brand{{font-weight:700;font-size:15px;letter-spacing:.06em;color:#34d399}}
-  .btn{{background:#10b981;color:#052e16;border:none;padding:9px 18px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px}}
-  .slab{{background:#0d111a;border:1px solid #1e293b;border-radius:16px;padding:18px;max-width:340px;margin:0 auto 24px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.6)}}
-  .slab img{{width:100%;max-height:360px;object-fit:contain;border-radius:10px;background:#05070b}}
-  .slab-foot{{margin-top:12px;padding:10px 14px;background:#090c12;border:1px solid #1e293b;border-radius:10px;display:flex;justify-content:space-between;align-items:center}}
-  .slab-foot .g{{font-size:26px;font-weight:800;color:#34d399;line-height:1}}
-  .hero-grade{{text-align:center;margin-bottom:26px}}
-  .pill{{display:inline-block;padding:4px 12px;border-radius:999px;background:rgba(16,185,129,.12);color:#34d399;border:1px solid rgba(16,185,129,.3);font-size:11px;letter-spacing:.1em;margin-bottom:8px}}
-  .big-score{{font-size:64px;font-weight:800;color:#34d399;line-height:1;margin:8px 0 4px}}
-  .pred-row{{display:flex;justify-content:center;gap:10px;margin-top:14px;flex-wrap:wrap}}
-  .pred{{background:#111827;border:1px solid #1f2937;padding:6px 14px;border-radius:8px;font-size:13px}}
-  .pred b{{color:#f8fafc;margin-left:4px}}
-  .panel{{background:#0d111a;border:1px solid #1e293b;border-radius:14px;padding:20px;margin-bottom:18px}}
-  .panel h3{{margin:0 0 14px;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:#94a3b8}}
-  .sub-grid{{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}}
-  .sub-box{{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:12px;text-align:center}}
-  .sub-name{{font-size:11px;color:#94a3b8;margin-bottom:4px}}
-  .sub-val{{font-size:20px;font-weight:700;color:#f8fafc;margin-bottom:8px}}
-  .bar-bg{{height:6px;background:#1f2937;border-radius:999px;overflow:hidden}}
-  .bar-fill{{height:100%;background:linear-gradient(90deg,#10b981,#34d399);border-radius:999px}}
-  .limit-tag{{margin-top:14px;text-align:center;font-size:12px;color:#fbbf24;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.25);padding:6px 12px;border-radius:8px}}
-  .roi-grid{{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}}
-  .roi-grid div{{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:12px}}
-  .roi-grid span{{display:block;font-size:11px;color:#94a3b8;margin-bottom:4px}}
-  .roi-grid strong{{font-size:15px}}
-  .muted{{color:#64748b;font-size:13px}}
-  @media print{{.no-print{{display:none}} body{{background:#07090e;-webkit-print-color-adjust:exact;print-color-adjust:exact}}}}
-</style></head>
-<body><div class="wrap">
-  <div class="topbar"><div class="brand">CARDVALUE · INTELLIGENCE GRADE</div><button class="btn no-print" onclick="window.print()">🖨️ 打印 / 导出 PDF</button></div>
-  <div class="slab">{img_html}<div class="slab-foot"><div style="text-align:left"><div style="font-size:12px;font-weight:700">{player}</div><div style="font-size:10px;color:#94a3b8">{year_set}</div></div><div class="g">{overall}</div></div></div>
-  <div class="hero-grade">
-    <div class="pill">INTELLIGENCE GRADE</div>
-    <h1 style="margin:4px 0;font-size:26px">{player}</h1>
-    <div class="muted">{year_set} · {card_type} {serial}</div>
-    <div class="big-score">{overall}</div>
-    <div style="letter-spacing:.18em;font-weight:700;color:#34d399;font-size:14px">{verdict_label}</div>
-    <div class="pred-row">
-      <div class="pred">PSA <b>{p['psa_est']}</b></div>
-      <div class="pred">BGS <b>{p['bgs_est']}</b></div>
-      <div class="pred">TAG <b>{p['tag_est']}</b></div>
-    </div>
-  </div>
-  <div class="panel">
-    <h3>Four-Dimension Subgrades</h3>
-    <div class="sub-grid">{bars_html}</div>
-    <div class="limit-tag">⚠️ Limiting Factor: {min_dim_name}</div>
-  </div>
-  <div class="panel">
-    <h3>Grading ROI Analysis</h3>
-    {roi_html}
-  </div>
-</div></body></html>"""
-        return HTMLResponse(content=html)
+        roi = compute_grading_roi(raw_price, psa10_price, grading_fee, gem_rate)
+        full = _run_grading_lab_full(front_photo, back_photo, card_name=card_name, calibrated_centering=calibrated_centering)
+        if full is not None:
+            from app.report_render import ReportRenderer  # type: ignore
+
+            html = ReportRenderer().render_html(full["analysis"])
+            return HTMLResponse(content=_inject_roi_and_print_bar(html, roi))
+
+        return HTMLResponse(content="<html><body><h3>未找到卡片正面照片，无法生成报告</h3></body></html>", status_code=400)
 
     app.include_router(router)
     return {"status": "installed"}
