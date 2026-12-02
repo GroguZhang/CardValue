@@ -59,3 +59,22 @@ def test_try_run_grading_lab_real_engine(tmp_path):
     assert res is not None
     assert res["source"] == "grading_lab"
     assert "overall_score" in res
+
+
+def test_pregrade_persists_and_leaderboard(client):
+    card_id = client.post("/api/cards", data={
+        "sport": "篮球",
+        "player": "东契奇",
+        "year_set": "2018-19 Panini Prizm",
+        "card_type": "Silver",
+        "est_raw_price": "2000",
+    }).json()["card_id"]
+
+    res = client.post(f"/api/cards/{card_id}/pregrade")
+    assert res.status_code == 200
+
+    lb = client.get("/api/pregrade/leaderboard?limit=10")
+    assert lb.status_code == 200
+    body = lb.json()
+    assert body["status"] == "success"
+    assert any(item["card_id"] == card_id for item in body["items"])
