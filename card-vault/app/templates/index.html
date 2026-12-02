@@ -1253,10 +1253,18 @@
                 </div>
 
                 <!-- 一键写入卡片备注 -->
-                <div class="mt-auto">
+                <div class="mt-auto d-grid gap-2">
                   <button type="button" class="btn btn-success w-100 py-2 fw-bold" onclick="savePreGradeToNotes()">
                     💾 一键将 4 维预评写入卡片备注
                   </button>
+                  <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-warning flex-fill py-2" onclick="openAiPregradeRoiModal(true)">
+                      🔬 联动测算送评 ROI
+                    </button>
+                    <button type="button" class="btn btn-outline-info flex-fill py-2" onclick="openPregradeReport()">
+                      📄 导出预评级报告 (PDF)
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -7166,14 +7174,18 @@
     </div>
   </div>
   <script>
-    async function openAiPregradeRoiModal() {
+    async function openAiPregradeRoiModal(useCalibrated) {
       const cardId = typeof DETAIL_CID !== 'undefined' ? DETAIL_CID : null;
       if (!cardId) return;
       const el = document.getElementById('aiPregradeRoiResult');
       el.innerHTML = '正在测算...';
       new bootstrap.Modal(document.getElementById('aiPregradeRoiModal')).show();
       try {
-        const res = await fetch(`/api/cards/${encodeURIComponent(cardId)}/pregrade`, { method: 'POST' });
+        let url = `/api/cards/${encodeURIComponent(cardId)}/pregrade`;
+        if (useCalibrated && typeof PREGRADE_STATE !== 'undefined' && PREGRADE_STATE.centering) {
+          url += `?calibrated_centering=${encodeURIComponent(PREGRADE_STATE.centering)}`;
+        }
+        const res = await fetch(url, { method: 'POST' });
         const data = await res.json();
         const p = data.pregrade || {};
         const r = data.roi || {};
@@ -7189,6 +7201,15 @@
       } catch (e) {
         el.innerHTML = `<span class="text-danger">测算失败：${e}</span>`;
       }
+    }
+    function openPregradeReport() {
+      const cardId = typeof DETAIL_CID !== 'undefined' ? DETAIL_CID : null;
+      if (!cardId) return;
+      let url = `/api/cards/${encodeURIComponent(cardId)}/pregrade/report`;
+      if (typeof PREGRADE_STATE !== 'undefined' && PREGRADE_STATE.centering) {
+        url += `?calibrated_centering=${encodeURIComponent(PREGRADE_STATE.centering)}`;
+      }
+      window.open(url, '_blank');
     }
   </script>
 </body>

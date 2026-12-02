@@ -202,6 +202,7 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
         return {"status": "already"}
 
     from fastapi import APIRouter, HTTPException, Query
+    from fastapi.responses import HTMLResponse
 
     router = APIRouter()
 
@@ -210,6 +211,7 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
         card_id: str,
         grading_fee: float = Query(250.0, ge=0),
         gem_rate: float = Query(0.55, ge=0.0, le=1.0),
+        calibrated_centering: Optional[float] = Query(None, ge=0.0, le=10.0),
     ):
         conn = get_db()
         try:
@@ -242,6 +244,20 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
                     "bgs_est": 8.5,
                     "tag_est": 8,
                 }
+
+            if calibrated_centering is not None:
+                lab_res["centering_score"] = round(float(calibrated_centering), 2)
+                min_dim = min(
+                    float(lab_res.get("centering_score", 8.5)),
+                    float(lab_res.get("corners_score", 8.5)),
+                    float(lab_res.get("edges_score", 8.5)),
+                    float(lab_res.get("surface_score", 8.5)),
+                )
+                lab_res["overall_score"] = round(min_dim, 2)
+                lab_res["psa_est"] = round(min_dim)
+                lab_res["bgs_est"] = round(min_dim + 0.5, 1) if min_dim <= 9.5 else 10.0
+                lab_res["tag_est"] = round(min_dim)
+                lab_res["calibrated"] = True
 
             roi = compute_grading_roi(
                 raw_price=raw_price,
@@ -316,6 +332,66 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
             return {"status": "success", "count": len(items), "items": items}
         finally:
             conn.close()
+
+    @router.get("/api/cards/{card_id}/pregrade/report", response_class=HTMLResponse)
+    def pregrade_report_html(
+        card_id: str,
+        grading_fee: float = Query(250.0, ge=0),
+        gem_rate: float = Query(0.55, ge=0.0, le=1.0),
+        calibrated_centering: Optional[float] = Query(None, ge=0.0, le=10.0),
+    ):
+        res = pregrade_card(
+            card_id=card_id,
+            grading_fee=grading_fee,
+            gem_rate=gem_rate,
+            calibrated_centering=calibrated_centering,
+        )
+        conn = get_db()
+        try:
+            row = conn.execute("SELECT * FROM cards WHERE card_id = ?", (card_id,)).fetchone()
+            player = row["player"] if row and "player" in row.keys() else card_id
+            year_set = row["year_set"] if row and "year_set" in row.keys() else ""
+            card_type = row["card_type"] if row and "card_type" in row.keys() else ""
+            serial = row["serial"] if row and "serial" in row.keys() else ""
+        finally:
+            conn.close()
+
+        p = res["pregrade"]
+        r = res["roi"]
+        roi_html = (
+            f"<p><strong>结论：</strong>{r['verdict']}（{r['multiplier']}x）</p>"
+            f"<p>裸卡估值：¥{r['raw_price']} ｜ PSA 10 参考：¥{r['psa10_price']} ｜ 评级费：¥{r['grading_fee']}</p>"
+            f"<p>评到 10 分净赚：<strong>¥{r['net_if_10']}</strong> ｜ 期望收益：<strong>¥{r['expected_value']}</strong></p>"
+            if r.get("available")
+            else f"<p style='color:#64748b'>{r.get('reason', '暂无足够价格数据测算 ROI')}</p>"
+        )
+        html = f"""<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>CardValue 预评级报告 - {player}</title>
+<style>
+  body{{font-family:-apple-system,BlinkMacSystemFont,'Noto Sans SC',sans-serif;max-width:760px;margin:32px auto;padding:24px;color:#0f172a;background:#f8fafc}}
+  .card{{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:28px;box-shadow:0 8px 24px rgba(15,23,42,.06)}}
+  .top{{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:16px;margin-bottom:20px}}
+  .score-grid{{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}}
+  .box{{background:#f1f5f9;border-radius:10px;padding:12px;text-align:center}}
+  .box b{{display:block;font-size:22px;color:#0f172a;margin-top:4px}}
+  .btn{{background:#0f172a;color:#fff;border:none;padding:8px 16px;border-radius:8px;cursor:pointer}}
+  @media print{{.no-print{{display:none}} body{{background:#fff;margin:0}}}}
+</style></head>
+<body><div class="card">
+  <div class="top"><div><h2 style="margin:0">{player}</h2><div style="color:#64748b;font-size:14px">{year_set} · {card_type} {serial}</div></div>
+  <button class="btn no-print" onclick="window.print()">🖨️ 打印 / 导出 PDF</button></div>
+  <h3>综合预估：{p['overall_score']} 分</h3>
+  <div class="score-grid">
+    <div class="box">居中 (Centering)<b>{p['centering_score']}</b></div>
+    <div class="box">卡角 (Corners)<b>{p['corners_score']}</b></div>
+    <div class="box">边缘 (Edges)<b>{p['edges_score']}</b></div>
+    <div class="box">表面 (Surface)<b>{p['surface_score']}</b></div>
+  </div>
+  <p>参考机构预估：<strong>PSA {p['psa_est']}</strong> ｜ <strong>BGS {p['bgs_est']}</strong> ｜ <strong>TAG {p['tag_est']}</strong></p>
+  <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0">
+  <h3>送评 ROI 经济账</h3>{roi_html}
+</div></body></html>"""
+        return HTMLResponse(content=html)
 
     app.include_router(router)
     return {"status": "installed"}
