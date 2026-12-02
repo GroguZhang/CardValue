@@ -389,9 +389,9 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
             with _grading_lab_env() as (_, lab_render):
                 imgs = {}
                 if getattr(ar, "front_aligned", None) is not None:
-                    imgs["card"] = ar.front_aligned
+                    imgs["card"] = lab_render._data_uri(ar.front_aligned)
                 for k, v in (getattr(ar, "evidence", None) or {}).items():
-                    imgs[k] = v
+                    imgs[k] = lab_render._data_uri(v) if hasattr(v, "shape") else v
                 html = lab_render.ReportRenderer().render_html(ar.report, images=imgs)
             return HTMLResponse(content=_inject_roi_and_print_bar(html, roi))
 
