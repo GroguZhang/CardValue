@@ -58,7 +58,7 @@ def test_try_run_grading_lab_real_engine(tmp_path):
     res = _try_run_grading_lab(str(front_path), None)
     assert res is not None
     assert res["source"] == "grading_lab"
-    assert "overall_score" in res
+    assert 0 < res["overall_score"] <= 10.0
 
 
 def test_pregrade_persists_and_leaderboard(client):
