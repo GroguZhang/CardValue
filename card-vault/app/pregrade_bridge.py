@@ -77,6 +77,30 @@ def _ensure_grading_lab_path() -> Optional[str]:
     return None
 
 
+def _import_grading_lab_modules():
+    """隔离加载 grading-lab 的 app.pipeline 与 app.report_render，避免与 card-vault 的 app 包冲突。"""
+    lab_root = _ensure_grading_lab_path()
+    if lab_root is None:
+        return None, None
+    saved_app = sys.modules.get("app")
+    saved_sub = {k: v for k, v in sys.modules.items() if k.startswith("app.")}
+    try:
+        for k in list(saved_sub.keys()):
+            sys.modules.pop(k, None)
+        sys.modules.pop("app", None)
+        if sys.path[0] != lab_root:
+            sys.path.insert(0, lab_root)
+        import app.pipeline as lab_pipeline  # type: ignore
+        import app.report_render as lab_render  # type: ignore
+        return lab_pipeline, lab_render
+    finally:
+        for k in [k for k in sys.modules if k == "app" or k.startswith("app.")]:
+            sys.modules.pop(k, None)
+        if saved_app is not None:
+            sys.modules["app"] = saved_app
+        sys.modules.update(saved_sub)
+
+
 def _run_grading_lab_full(
     front_path: Optional[str],
     back_path: Optional[str],
@@ -86,11 +110,12 @@ def _run_grading_lab_full(
     """调用 grading-lab/app/pipeline.py 的 analyze() 并返回结构化结果与 AnalysisResult。"""
     if not front_path or not os.path.exists(front_path):
         return None
-    if _ensure_grading_lab_path() is None:
-        return None
     try:
         import cv2
-        from app.pipeline import analyze  # type: ignore
+        lab_pipeline, _ = _import_grading_lab_modules()
+        if lab_pipeline is None:
+            return None
+        analyze = lab_pipeline.analyze
 
         front_img = cv2.imread(front_path)
         if front_img is None:
@@ -140,6 +165,12 @@ def _run_grading_lab_full(
     except Exception as exc:
         logger.warning("grading-lab 管线调用失败，降级返回：%s", exc)
         return None
+
+
+def _try_run_grading_lab(front_path: Optional[str], back_path: Optional[str]) -> Optional[Dict[str, Any]]:
+    """兼容旧单元测试入口。"""
+    full = _run_grading_lab_full(front_path, back_path)
+    return full["summary"] if full is not None else None
 
 
 def _inject_roi_and_print_bar(html: str, roi: Dict[str, Any]) -> str:
@@ -310,12 +341,31 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
         roi = compute_grading_roi(raw_price, psa10_price, grading_fee, gem_rate)
         full = _run_grading_lab_full(front_photo, back_photo, card_name=card_name, calibrated_centering=calibrated_centering)
         if full is not None:
-            from app.report_render import ReportRenderer  # type: ignore
-
-            html = ReportRenderer().render_html(full["analysis"])
+            _, lab_render = _import_grading_lab_modules()
+            html = lab_render.ReportRenderer().render_html(full["analysis"])
             return HTMLResponse(content=_inject_roi_and_print_bar(html, roi))
 
         return HTMLResponse(content="<html><body><h3>未找到卡片正面照片，无法生成报告</h3></body></html>", status_code=400)
+
+    @router.get("/api/pregrade/leaderboard")
+    def pregrade_leaderboard(limit: int = Query(20, ge=1, le=200)):
+        conn = get_db()
+        try:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS pregrade_results ("
+                "card_id TEXT PRIMARY KEY, source TEXT, overall_score REAL, "
+                "centering_score REAL, corners_score REAL, edges_score REAL, surface_score REAL, "
+                "psa_est REAL, bgs_est REAL, tag_est REAL, updated_at TEXT)"
+            )
+            rows = conn.execute(
+                "SELECT p.*, c.player, c.year_set, c.card_type, c.serial, c.status "
+                "FROM pregrade_results p LEFT JOIN cards c ON p.card_id = c.card_id "
+                "ORDER BY p.overall_score DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            return {"status": "success", "count": len(rows), "items": [dict(r) for r in rows]}
+        finally:
+            conn.close()
 
     app.include_router(router)
     return {"status": "installed"}
