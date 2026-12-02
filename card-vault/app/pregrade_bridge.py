@@ -349,47 +349,96 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
         conn = get_db()
         try:
             row = conn.execute("SELECT * FROM cards WHERE card_id = ?", (card_id,)).fetchone()
-            player = row["player"] if row and "player" in row.keys() else card_id
-            year_set = row["year_set"] if row and "year_set" in row.keys() else ""
-            card_type = row["card_type"] if row and "card_type" in row.keys() else ""
-            serial = row["serial"] if row and "serial" in row.keys() else ""
+            keys = row.keys() if row else []
+            player = row["player"] if row and "player" in keys else card_id
+            year_set = row["year_set"] if row and "year_set" in keys else ""
+            card_type = row["card_type"] if row and "card_type" in keys else ""
+            serial = row["serial"] if row and "serial" in keys else ""
+            img_front = row["img_front"] if row and "img_front" in keys else ""
         finally:
             conn.close()
 
         p = res["pregrade"]
         r = res["roi"]
+        overall = float(p["overall_score"])
+        verdict_label = "GEM MINT" if overall >= 9.5 else ("MINT" if overall >= 9 else ("NM-MT" if overall >= 8 else "EX-MT"))
+        dims = [("居中 Centering", p["centering_score"]), ("卡角 Corners", p["corners_score"]), ("边缘 Edges", p["edges_score"]), ("表面 Surface", p["surface_score"])]
+        min_dim_name = min(dims, key=lambda x: float(x[1]))[0]
+        bars_html = "".join(
+            f'<div class="sub-box"><div class="sub-name">{name}</div><div class="sub-val">{val}</div>'
+            f'<div class="bar-bg"><div class="bar-fill" style="width:{min(100, float(val)*10)}%"></div></div></div>'
+            for name, val in dims
+        )
+        img_html = f'<img src="/uploads/{img_front}" alt="{player}">' if img_front else '<div class="no-img">暂无卡面</div>'
         roi_html = (
-            f"<p><strong>结论：</strong>{r['verdict']}（{r['multiplier']}x）</p>"
-            f"<p>裸卡估值：¥{r['raw_price']} ｜ PSA 10 参考：¥{r['psa10_price']} ｜ 评级费：¥{r['grading_fee']}</p>"
-            f"<p>评到 10 分净赚：<strong>¥{r['net_if_10']}</strong> ｜ 期望收益：<strong>¥{r['expected_value']}</strong></p>"
+            f'<div class="roi-grid">'
+            f'<div><span>决策结论</span><strong style="color:#34d399">{r["verdict"]} ({r["multiplier"]}x)</strong></div>'
+            f'<div><span>裸卡 / PSA10</span><strong>¥{r["raw_price"]} / ¥{r["psa10_price"]}</strong></div>'
+            f'<div><span>评到10分净赚</span><strong>¥{r["net_if_10"]}</strong></div>'
+            f'<div><span>期望收益 (EV)</span><strong>¥{r["expected_value"]}</strong></div>'
+            f'</div>'
             if r.get("available")
-            else f"<p style='color:#64748b'>{r.get('reason', '暂无足够价格数据测算 ROI')}</p>"
+            else f'<p class="muted">{r.get("reason", "暂无足够价格数据测算 ROI")}</p>'
         )
         html = f"""<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>CardValue 预评级报告 - {player}</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>CardValue Intelligence Grade · {player}</title>
 <style>
-  body{{font-family:-apple-system,BlinkMacSystemFont,'Noto Sans SC',sans-serif;max-width:760px;margin:32px auto;padding:24px;color:#0f172a;background:#f8fafc}}
-  .card{{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:28px;box-shadow:0 8px 24px rgba(15,23,42,.06)}}
-  .top{{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:16px;margin-bottom:20px}}
-  .score-grid{{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}}
-  .box{{background:#f1f5f9;border-radius:10px;padding:12px;text-align:center}}
-  .box b{{display:block;font-size:22px;color:#0f172a;margin-top:4px}}
-  .btn{{background:#0f172a;color:#fff;border:none;padding:8px 16px;border-radius:8px;cursor:pointer}}
-  @media print{{.no-print{{display:none}} body{{background:#fff;margin:0}}}}
+  *{{box-sizing:border-box}}
+  body{{margin:0;background:#07090e;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Inter','Noto Sans SC',sans-serif;line-height:1.6}}
+  .wrap{{max-width:760px;margin:0 auto;padding:28px 18px 60px}}
+  .topbar{{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}}
+  .brand{{font-weight:700;font-size:15px;letter-spacing:.06em;color:#34d399}}
+  .btn{{background:#10b981;color:#052e16;border:none;padding:9px 18px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px}}
+  .slab{{background:#0d111a;border:1px solid #1e293b;border-radius:16px;padding:18px;max-width:340px;margin:0 auto 24px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.6)}}
+  .slab img{{width:100%;max-height:360px;object-fit:contain;border-radius:10px;background:#05070b}}
+  .slab-foot{{margin-top:12px;padding:10px 14px;background:#090c12;border:1px solid #1e293b;border-radius:10px;display:flex;justify-content:space-between;align-items:center}}
+  .slab-foot .g{{font-size:26px;font-weight:800;color:#34d399;line-height:1}}
+  .hero-grade{{text-align:center;margin-bottom:26px}}
+  .pill{{display:inline-block;padding:4px 12px;border-radius:999px;background:rgba(16,185,129,.12);color:#34d399;border:1px solid rgba(16,185,129,.3);font-size:11px;letter-spacing:.1em;margin-bottom:8px}}
+  .big-score{{font-size:64px;font-weight:800;color:#34d399;line-height:1;margin:8px 0 4px}}
+  .pred-row{{display:flex;justify-content:center;gap:10px;margin-top:14px;flex-wrap:wrap}}
+  .pred{{background:#111827;border:1px solid #1f2937;padding:6px 14px;border-radius:8px;font-size:13px}}
+  .pred b{{color:#f8fafc;margin-left:4px}}
+  .panel{{background:#0d111a;border:1px solid #1e293b;border-radius:14px;padding:20px;margin-bottom:18px}}
+  .panel h3{{margin:0 0 14px;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:#94a3b8}}
+  .sub-grid{{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}}
+  .sub-box{{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:12px;text-align:center}}
+  .sub-name{{font-size:11px;color:#94a3b8;margin-bottom:4px}}
+  .sub-val{{font-size:20px;font-weight:700;color:#f8fafc;margin-bottom:8px}}
+  .bar-bg{{height:6px;background:#1f2937;border-radius:999px;overflow:hidden}}
+  .bar-fill{{height:100%;background:linear-gradient(90deg,#10b981,#34d399);border-radius:999px}}
+  .limit-tag{{margin-top:14px;text-align:center;font-size:12px;color:#fbbf24;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.25);padding:6px 12px;border-radius:8px}}
+  .roi-grid{{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}}
+  .roi-grid div{{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:12px}}
+  .roi-grid span{{display:block;font-size:11px;color:#94a3b8;margin-bottom:4px}}
+  .roi-grid strong{{font-size:15px}}
+  .muted{{color:#64748b;font-size:13px}}
+  @media print{{.no-print{{display:none}} body{{background:#07090e;-webkit-print-color-adjust:exact;print-color-adjust:exact}}}}
 </style></head>
-<body><div class="card">
-  <div class="top"><div><h2 style="margin:0">{player}</h2><div style="color:#64748b;font-size:14px">{year_set} · {card_type} {serial}</div></div>
-  <button class="btn no-print" onclick="window.print()">🖨️ 打印 / 导出 PDF</button></div>
-  <h3>综合预估：{p['overall_score']} 分</h3>
-  <div class="score-grid">
-    <div class="box">居中 (Centering)<b>{p['centering_score']}</b></div>
-    <div class="box">卡角 (Corners)<b>{p['corners_score']}</b></div>
-    <div class="box">边缘 (Edges)<b>{p['edges_score']}</b></div>
-    <div class="box">表面 (Surface)<b>{p['surface_score']}</b></div>
+<body><div class="wrap">
+  <div class="topbar"><div class="brand">CARDVALUE · INTELLIGENCE GRADE</div><button class="btn no-print" onclick="window.print()">🖨️ 打印 / 导出 PDF</button></div>
+  <div class="slab">{img_html}<div class="slab-foot"><div style="text-align:left"><div style="font-size:12px;font-weight:700">{player}</div><div style="font-size:10px;color:#94a3b8">{year_set}</div></div><div class="g">{overall}</div></div></div>
+  <div class="hero-grade">
+    <div class="pill">INTELLIGENCE GRADE</div>
+    <h1 style="margin:4px 0;font-size:26px">{player}</h1>
+    <div class="muted">{year_set} · {card_type} {serial}</div>
+    <div class="big-score">{overall}</div>
+    <div style="letter-spacing:.18em;font-weight:700;color:#34d399;font-size:14px">{verdict_label}</div>
+    <div class="pred-row">
+      <div class="pred">PSA <b>{p['psa_est']}</b></div>
+      <div class="pred">BGS <b>{p['bgs_est']}</b></div>
+      <div class="pred">TAG <b>{p['tag_est']}</b></div>
+    </div>
   </div>
-  <p>参考机构预估：<strong>PSA {p['psa_est']}</strong> ｜ <strong>BGS {p['bgs_est']}</strong> ｜ <strong>TAG {p['tag_est']}</strong></p>
-  <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0">
-  <h3>送评 ROI 经济账</h3>{roi_html}
+  <div class="panel">
+    <h3>Four-Dimension Subgrades</h3>
+    <div class="sub-grid">{bars_html}</div>
+    <div class="limit-tag">⚠️ Limiting Factor: {min_dim_name}</div>
+  </div>
+  <div class="panel">
+    <h3>Grading ROI Analysis</h3>
+    {roi_html}
+  </div>
 </div></body></html>"""
         return HTMLResponse(content=html)
 
