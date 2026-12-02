@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """AI 预评级与送评 ROI 测算桥接模块。
 
 将 grading-lab 的透视矫正、居中度测量与四层评分能力桥接进 card-vault，
