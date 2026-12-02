@@ -79,6 +79,9 @@ def _ensure_grading_lab_path() -> Optional[str]:
 
 def _import_grading_lab_modules():
     """隔离加载 grading-lab 的 app.pipeline 与 app.report_render，避免与 card-vault 的 app 包冲突。"""
+    import importlib
+    import importlib.util
+
     lab_root = _ensure_grading_lab_path()
     if lab_root is None:
         return None, None
@@ -88,10 +91,22 @@ def _import_grading_lab_modules():
         for k in list(saved_sub.keys()):
             sys.modules.pop(k, None)
         sys.modules.pop("app", None)
-        if sys.path[0] != lab_root:
-            sys.path.insert(0, lab_root)
-        import app.pipeline as lab_pipeline  # type: ignore
-        import app.report_render as lab_render  # type: ignore
+        if lab_root in sys.path:
+            sys.path.remove(lab_root)
+        sys.path.insert(0, lab_root)
+        importlib.invalidate_caches()
+
+        init_py = os.path.join(lab_root, "app", "__init__.py")
+        spec = importlib.util.spec_from_file_location(
+            "app", init_py, submodule_search_locations=[os.path.join(lab_root, "app")]
+        )
+        lab_pkg = importlib.util.module_from_spec(spec)
+        sys.modules["app"] = lab_pkg
+        if spec and spec.loader:
+            spec.loader.exec_module(lab_pkg)
+
+        lab_pipeline = importlib.import_module("app.pipeline")
+        lab_render = importlib.import_module("app.report_render")
         return lab_pipeline, lab_render
     finally:
         for k in [k for k in sys.modules if k == "app" or k.startswith("app.")]:
@@ -303,6 +318,33 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
                 grading_fee=grading_fee,
                 gem_rate=gem_rate,
             )
+
+            import datetime as _dt
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS pregrade_results ("
+                "card_id TEXT PRIMARY KEY, source TEXT, overall_score REAL, "
+                "centering_score REAL, corners_score REAL, edges_score REAL, surface_score REAL, "
+                "psa_est REAL, bgs_est REAL, tag_est REAL, updated_at TEXT)"
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO pregrade_results "
+                "(card_id, source, overall_score, centering_score, corners_score, edges_score, surface_score, psa_est, bgs_est, tag_est, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    card_id,
+                    lab_res.get("source", "fallback"),
+                    lab_res.get("overall_score", 8.5),
+                    lab_res.get("centering_score", 8.5),
+                    lab_res.get("corners_score", 8.5),
+                    lab_res.get("edges_score", 8.5),
+                    lab_res.get("surface_score", 8.5),
+                    lab_res.get("psa_est", 8),
+                    lab_res.get("bgs_est", 8.5),
+                    lab_res.get("tag_est", 8),
+                    _dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"),
+                ),
+            )
+            conn.commit()
 
             return {
                 "status": "success",
