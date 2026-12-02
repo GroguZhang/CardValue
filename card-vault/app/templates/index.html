@@ -5474,11 +5474,21 @@
       PREGRADE_STATE.surface = sf;
       
       const lowest = Math.min(c, cr, ed, sf);
-      let overall = Math.min(10.0, lowest + (lowest >= 7.0 ? 1.0 : 0.0));
+      let overall = lowest;
       if (c >= 9.5 && cr === 10 && ed === 10 && sf === 10) {
         overall = 10.0;
       }
       PREGRADE_STATE.overall = overall;
+
+      const setBadge = (id, val) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = val + " 分";
+        el.className = "badge " + (val >= 9.5 ? "bg-success" : val >= 8.5 ? "bg-info text-dark" : val >= 7.5 ? "bg-warning text-dark" : "bg-danger");
+      };
+      setBadge("pg-corners-badge", cr);
+      setBadge("pg-edges-badge", ed);
+      setBadge("pg-surface-badge", sf);
       
       let gradeText = "PSA " + Math.round(overall);
       let verdictTitle = "Gem Mint 卓越品相";
@@ -5511,69 +5521,52 @@
     }
 
     async function runAiVisionInspection() {
-      const card = PREGRADE_STATE.cardId ? CARD_CACHE[PREGRADE_STATE.cardId] : null;
+      const cardId = PREGRADE_STATE.cardId || (typeof DETAIL_CID !== 'undefined' ? DETAIL_CID : null);
+      const card = cardId ? CARD_CACHE[cardId] : null;
       if (!card || !card.img_front) {
         alert("该卡片没有正面照片，无法进行视觉探查");
         return;
       }
       const btn = document.getElementById("pg-ai-inspect-btn");
-      btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>正在调用视觉大模型深度探查微痕与瑕疵...';
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>正在调用 Gemini 视觉大模型逐区扫图 (约 10~20 秒)...';
       btn.disabled = true;
-      
+
       try {
-        const imgRes = await fetch("/uploads/" + card.img_front);
-        const blob = await imgRes.blob();
-        const reader = new FileReader();
-        reader.onloadend = async function() {
-          const b64 = reader.result.split(",")[1];
-          try {
-            const res = await fetch("http://192.168.100.200:8091/api/ai/pre-grade", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                title: card.player + " " + card.year_set + " " + (card.serial || ""),
-                centering: {
-                  left: PREGRADE_STATE.centering.left,
-                  right: PREGRADE_STATE.centering.right,
-                  top: PREGRADE_STATE.centering.top,
-                  bottom: PREGRADE_STATE.centering.bottom
-                },
-                image_b64: b64
-              })
-            });
-            const data = await res.json();
-            if (data.status === "success" && data.dimensions) {
-              const dims = data.dimensions;
-              if (dims.corners && dims.corners.score > 0) {
-                document.getElementById("pg-corners-select").value = String(Math.round(dims.corners.score));
-                document.getElementById("pg-corners-note").textContent = "视觉模型判定：" + (dims.corners.note || "正常");
-              }
-              if (dims.edges && dims.edges.score > 0) {
-                document.getElementById("pg-edges-select").value = String(Math.round(dims.edges.score));
-                document.getElementById("pg-edges-note").textContent = "视觉模型判定：" + (dims.edges.note || "正常");
-              }
-              if (dims.surface && dims.surface.score > 0) {
-                document.getElementById("pg-surface-select").value = String(Math.round(dims.surface.score));
-                document.getElementById("pg-surface-note").textContent = "视觉模型判定：" + (dims.surface.note || "正常");
-              }
-              if (data.risks && data.risks.length > 0) {
-                document.getElementById("pg-risks-box").innerHTML = data.risks.map(r => "• " + r).join("<br>");
-              }
-              recalcOverallGrade();
-              alert("🤖 AI 视觉探查完成！已自动回填四角、边缘、卡面评估得分。");
-            } else {
-              alert("视觉模型返回：" + (data.verdict || "无瑕疵记录"));
-            }
-          } catch (err) {
-            alert("调用视觉模型异常: " + err.message);
-          } finally {
-            btn.innerHTML = '<span>🤖 调用视觉大模型深度探查实拍图 (四角/边缘/卡面)</span>';
-            btn.disabled = false;
+        let url = `/api/cards/${encodeURIComponent(cardId)}/pregrade`;
+        if (PREGRADE_STATE.centering && PREGRADE_STATE.centering.score) {
+          url += `?calibrated_centering=${encodeURIComponent(PREGRADE_STATE.centering.score)}`;
+        }
+        const res = await fetch(url, { method: "POST" });
+        const data = await res.json();
+        const p = data.pregrade || {};
+        if (data.status === "success" && p.source === "grading_lab") {
+          const snapToOption = (selId, score) => {
+            const sel = document.getElementById(selId);
+            const opts = Array.from(sel.options).map(o => parseFloat(o.value));
+            const best = opts.reduce((a, b) => Math.abs(b - score) < Math.abs(a - score) ? b : a, opts[0]);
+            sel.value = String(best);
+          };
+          if (p.corners_score) {
+            snapToOption("pg-corners-select", p.corners_score);
+            document.getElementById("pg-corners-note").textContent = `Gemini 视觉判定：${p.corners_score} 分（扫描 ${p.zones_inspected || 0} 个分区）`;
           }
-        };
-        reader.readAsDataURL(blob);
-      } catch (e) {
-        alert("读取卡片照片异常: " + e.message);
+          if (p.edges_score) {
+            snapToOption("pg-edges-select", p.edges_score);
+            document.getElementById("pg-edges-note").textContent = `Gemini 视觉判定：${p.edges_score} 分`;
+          }
+          if (p.surface_score) {
+            snapToOption("pg-surface-select", p.surface_score);
+            document.getElementById("pg-surface-note").textContent = `Gemini 视觉判定：${p.surface_score} 分`;
+          }
+          document.getElementById("pg-risks-box").innerHTML =
+            `• 已完成 ${p.zones_inspected || 0} 个高清分区扫描，检出 ${p.signals_count || 0} 条缺陷信号。<br>• 点击下方「导出预评级报告 (PDF)」可查看逐区缺陷明细与红绿居中图。`;
+          recalcOverallGrade();
+        } else {
+          alert("视觉探查未返回有效结果，请检查容器日志或 API Key 配置。");
+        }
+      } catch (err) {
+        alert("调用视觉模型异常: " + err.message);
+      } finally {
         btn.innerHTML = '<span>🤖 调用视觉大模型深度探查实拍图 (四角/边缘/卡面)</span>';
         btn.disabled = false;
       }

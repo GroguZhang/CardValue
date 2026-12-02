@@ -62,7 +62,7 @@ class VisionSettings:
         """Enabled *and* actually able to run (a key exists, when required)."""
         if not self.enabled:
             return False
-        if self.provider in {"deepseek"}:
+        if self.provider in {"deepseek", "gemini"}:
             return bool(self.api_key)
         return True
 
@@ -92,10 +92,22 @@ def settings_from_env() -> VisionSettings:
     never crash a report that could still be produced offline.
     """
     cache = os.environ.get("CARD_VISION_CACHE_DIR", "data/cache/vision")
+    provider = os.environ.get("CARD_VISION_PROVIDER", "none").strip().lower()
+    default_model = "gemini-flash-lite-latest" if provider == "gemini" else "deepseek-flash"
+    default_base = (
+        "https://generativelanguage.googleapis.com"
+        if provider == "gemini"
+        else "https://api.deepseek.com"
+    )
+    api_key = (
+        os.environ.get("GEMINI_API_KEY", "").strip()
+        if provider == "gemini"
+        else os.environ.get("DEEPSEEK_API_KEY", "").strip()
+    ) or os.environ.get("DEEPSEEK_API_KEY", "").strip()
     return VisionSettings(
-        provider=os.environ.get("CARD_VISION_PROVIDER", "none").strip().lower(),
-        model=os.environ.get("CARD_VISION_MODEL", "deepseek-flash").strip(),
-        base_url=os.environ.get("CARD_VISION_BASE_URL", "https://api.deepseek.com").strip(),
+        provider=provider,
+        model=os.environ.get("CARD_VISION_MODEL", default_model).strip(),
+        base_url=os.environ.get("CARD_VISION_BASE_URL", default_base).strip(),
         detail=os.environ.get("CARD_VISION_DETAIL", "high").strip(),
         zone_size=_env_int("CARD_VISION_ZONE_SIZE", 704),
         max_zones=_env_int("CARD_VISION_MAX_ZONES", 9),
@@ -104,5 +116,5 @@ def settings_from_env() -> VisionSettings:
         max_retries=max(0, _env_int("CARD_VISION_RETRIES", 3)),
         include_back=_env_bool("CARD_VISION_INCLUDE_BACK", False),
         cache_dir=Path(cache) if cache else None,
-        api_key=os.environ.get("DEEPSEEK_API_KEY", "").strip(),
+        api_key=api_key,
     )

@@ -69,6 +69,16 @@ def build_provider(settings: VisionSettings | None = None) -> VisionProvider | N
             timeout_s=st.timeout_s,
             max_retries=st.max_retries,
         )
+    if st.provider == "gemini":
+        from .gemini import GeminiVisionProvider
+
+        return GeminiVisionProvider(
+            st.api_key,
+            model=st.model,
+            base_url=st.base_url,
+            timeout_s=st.timeout_s,
+            max_retries=st.max_retries,
+        )
     raise ValueError(f"unknown vision provider: {st.provider!r}")
 
 
