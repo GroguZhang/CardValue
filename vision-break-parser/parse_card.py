@@ -145,14 +145,119 @@ def extract_json(text: str) -> dict:
 # ---------------------------------------------------------------------------
 # 核心解析逻辑
 # ---------------------------------------------------------------------------
-def parse_card(image_path: str, model: str, prompt_path: Path, base_url, api_key) -> dict:
-    """调用 Vision API 解析拆卡截图，返回结构化 dict。"""
+DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com"
+DEFAULT_GEMINI_MODEL = "gemini-flash-lite-latest"
+
+
+def _resolve_provider(provider: str, model: str | None, gemini_key: str | None, openai_key: str | None) -> str:
+    p = (provider or "auto").strip().lower()
+    if p in ("gemini", "openai"):
+        return p
+    if model and str(model).strip().lower().startswith("gemini"):
+        return "gemini"
+    if gemini_key:
+        return "gemini"
+    if openai_key:
+        return "openai"
+    return "gemini"
+
+
+def parse_card_gemini(
+    image_path: str,
+    model: str,
+    prompt_path: Path,
+    api_key: str | None,
+    base_url: str | None = None,
+) -> dict:
+    """调用 Google Gemini 原生 generateContent 多模态 JSON 接口解析拆卡截图（零额外依赖）。"""
+    import urllib.error
+    import urllib.request
+
+    if not api_key:
+        raise RuntimeError(
+            "未配置 GEMINI_API_KEY，请在 .env 中设置，或使用 --mock 模式测试。"
+        )
+
+    system_prompt = load_system_prompt(prompt_path)
+    image_b64 = encode_image_to_base64(image_path)
+    mime = mime_type_for(image_path)
+
+    root = (base_url or DEFAULT_GEMINI_BASE_URL).rstrip("/")
+    url = f"{root}/v1beta/models/{model}:generateContent"
+    payload = {
+        "systemInstruction": {"parts": [{"text": system_prompt}]},
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {
+                        "text": (
+                            "请解析这张拆卡报告截图，按照系统要求输出严格的 JSON。"
+                            "注意区分顶部商品标题与图片下方单卡描述栏，并自动补全英文翻译。"
+                        )
+                    },
+                    {"inline_data": {"mime_type": mime, "data": image_b64}},
+                ],
+            }
+        ],
+        "generationConfig": {
+            "temperature": 0.1,
+            "responseMimeType": "application/json",
+        },
+    }
+
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "X-goog-api-key": api_key,
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")[:300]
+        raise RuntimeError(f"Gemini API HTTP {exc.code}: {body}") from exc
+
+    candidates = data.get("candidates") or []
+    parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
+    content = "".join(str(p.get("text") or "") for p in parts).strip()
+    return extract_json(content)
+
+
+def parse_card(
+    image_path: str,
+    model: str | None,
+    prompt_path: Path,
+    base_url,
+    api_key,
+    provider: str = "auto",
+) -> dict:
+    """调用 Vision API 解析拆卡截图，返回结构化 dict。支持 Gemini（默认）与 OpenAI。"""
+    gemini_key = api_key if (provider == "gemini" or (model and str(model).lower().startswith("gemini"))) else os.getenv("GEMINI_API_KEY")
+    chosen = _resolve_provider(provider, model, gemini_key, api_key)
+
+    if chosen == "gemini":
+        g_key = api_key or os.getenv("GEMINI_API_KEY")
+        g_model = model or os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
+        g_base = base_url or os.getenv("CARD_VISION_BASE_URL") or DEFAULT_GEMINI_BASE_URL
+        return parse_card_gemini(
+            image_path=image_path,
+            model=g_model,
+            prompt_path=prompt_path,
+            api_key=g_key,
+            base_url=g_base,
+        )
+
     try:
         from openai import OpenAI
     except ImportError:
         raise RuntimeError(
             "未安装 openai SDK，请运行: pip install openai  "
-            "（或使用 --mock 模式测试输出管线）"
+            "（或改用 GEMINI_API_KEY / --mock 模式测试）"
         )
 
     if not api_key:
@@ -182,7 +287,7 @@ def parse_card(image_path: str, model: str, prompt_path: Path, base_url, api_key
 
     # 部分模型支持 response_format json_object，不支持时自动降级
     kwargs = dict(
-        model=model,
+        model=model or os.getenv("OPENAI_MODEL", "gpt-4o"),
         messages=[
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_content},
@@ -215,8 +320,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "-m", "--model",
-        default=os.getenv("OPENAI_MODEL", "gpt-4o"),
-        help="视觉模型名称，默认 gpt-4o（也可用 gpt-4o-mini / 兼容接口模型）",
+        default=None,
+        help="视觉模型名称（默认 Gemini: gemini-flash-lite-latest，OpenAI: gpt-4o）",
+    )
+    parser.add_argument(
+        "--provider",
+        choices=["auto", "gemini", "openai"],
+        default=os.getenv("VISION_PROVIDER", "auto"),
+        help="视觉模型提供方，默认 auto（优先使用 GEMINI_API_KEY）",
     )
     parser.add_argument(
         "-o", "--output",
@@ -253,19 +364,27 @@ def main() -> int:
         print("[MOCK] 未调用 API，返回示例数据用于测试输出管线。", file=sys.stderr)
         result = MOCK_RESULT
     else:
-        api_key = os.getenv("OPENAI_API_KEY")
-        base_url = os.getenv("OPENAI_BASE_URL") or None
+        gemini_key = os.getenv("GEMINI_API_KEY")
+        openai_key = os.getenv("OPENAI_API_KEY")
+        chosen = _resolve_provider(args.provider, args.model, gemini_key, openai_key)
+        if chosen == "gemini":
+            api_key = gemini_key
+            base_url = os.getenv("CARD_VISION_BASE_URL") or DEFAULT_GEMINI_BASE_URL
+            model_name = args.model or os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
+        else:
+            api_key = openai_key
+            base_url = os.getenv("OPENAI_BASE_URL") or None
+            model_name = args.model or os.getenv("OPENAI_MODEL", "gpt-4o")
         try:
             print(f"[INFO] 解析图片: {args.image}", file=sys.stderr)
-            print(f"[INFO] 使用模型: {args.model}", file=sys.stderr)
-            if base_url:
-                print(f"[INFO] API BaseURL: {base_url}", file=sys.stderr)
+            print(f"[INFO] 提供方: {chosen} | 模型: {model_name}", file=sys.stderr)
             result = parse_card(
                 image_path=args.image,
-                model=args.model,
+                model=model_name,
                 prompt_path=Path(args.prompt),
                 base_url=base_url,
                 api_key=api_key,
+                provider=chosen,
             )
         except Exception as exc:  # noqa: BLE001
             print(f"[ERROR] 解析失败: {exc}", file=sys.stderr)

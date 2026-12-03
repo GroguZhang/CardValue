@@ -71,8 +71,66 @@ def compute_grading_roi(
     }
 
 
+def _gemini_search_psa10_rmb(
+    year_set: str, player: str, card_type: str, serial: str, raw_price: float
+) -> Tuple[float, str]:
+    """L2.5: 使用 gemini-flash-latest + google_search 联网查海外 PSA 10 实盘价，带 groundingChunks > 0 硬校验。"""
+    import urllib.request
+
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key or not player or not year_set:
+        return 0.0, ""
+    base_url = os.environ.get("CARD_VISION_BASE_URL", "https://generativelanguage.googleapis.com").rstrip("/")
+    model = os.environ.get("CARD_SEARCH_MODEL", "gemini-flash-latest").strip() or "gemini-flash-latest"
+    fx_rate = float(os.environ.get("CARD_USD_CNY_RATE", "6.7") or 6.7)
+
+    p_en = player.split("(")[-1].rstrip(")").strip() if "(" in player else player
+    q_desc = f"{year_set} {p_en} {card_type} {serial} PSA 10".strip()
+    prompt = (
+        f"Search recent sold prices for trading card: {q_desc} on eBay, 130point, or PSA Price Guide. "
+        'Reply ONLY with 1 compact JSON object: {"psa10_usd": number, "source": "eBay/130point/PSA"}'
+    )
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "tools": [{"google_search": {}}],
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 256},
+    }
+    url = f"{base_url}/v1beta/models/{model}:generateContent"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json", "X-goog-api-key": api_key},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        cand = (data.get("candidates") or [{}])[0]
+        gm = cand.get("groundingMetadata") or {}
+        chunks = gm.get("groundingChunks") or []
+        if not chunks:
+            return 0.0, ""
+        parts = ((cand.get("content") or {}).get("parts") or [])
+        text = "".join(str(p.get("text") or "") for p in parts).strip()
+        m = re.search(r"\{[^{}]*\}", text, re.S)
+        if not m:
+            return 0.0, ""
+        parsed = json.loads(m.group(0))
+        usd = float(parsed.get("psa10_usd") or 0)
+        if usd <= 0:
+            return 0.0, ""
+        rmb = round(usd * fx_rate, 2)
+        if raw_price > 0 and not (raw_price * 0.8 <= rmb <= raw_price * 20.0):
+            return 0.0, ""
+        src = str(parsed.get("source") or "Google Search").strip()[:30]
+        return rmb, f"Gemini 联网实盘 PSA 10（${usd:g} · {src}）"
+    except Exception as exc:
+        logger.debug("Gemini 联网 PSA 10 查价跳过：%s", exc)
+        return 0.0, ""
+
+
 def _resolve_psa10_price(conn, row, ns: Dict[str, Any]) -> Tuple[float, str]:
-    """三级自动获取 PSA 10 参考价：L1 本地实盘 -> L2 scrapling 实时 -> L3 行业保守倍率估算。"""
+    """四级自动获取 PSA 10 参考价：L1 本地实盘 -> L2 scrapling -> L2.5 Gemini 联网 -> L3 行业保守倍率估算。"""
     keys = row.keys()
     raw_price = float(row["est_raw_price"] or 0) if "est_raw_price" in keys else 0.0
     stored_p10 = float(row["psa10_price"] or 0) if "psa10_price" in keys else 0.0
@@ -113,6 +171,12 @@ def _resolve_psa10_price(conn, row, ns: Dict[str, Any]) -> Tuple[float, str]:
                         return round(price, 2), "实时二级市场 PSA 10 成交"
         except Exception as exc:
             logger.debug("scrapling PSA 10 查价跳过：%s", exc)
+
+    # L2.5: Gemini Paid 联网搜索海外 PSA 10 实盘（带 groundingChunks > 0 防幻觉校验）
+    card_type = str(row["card_type"] or "") if "card_type" in keys else ""
+    g_rmb, g_src = _gemini_search_psa10_rmb(year_set, player, card_type, serial, raw_price)
+    if g_rmb > 0:
+        return g_rmb, g_src
 
     # L3: 行业保守倍率兜底（明确标注为估算，支持报告页随时手动微调）
     if raw_price > 0:
