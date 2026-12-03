@@ -75,7 +75,7 @@ async def _call_ai_chat(
     async with httpx.AsyncClient(timeout=timeout) as client:
         res = await client.post(DSH_API_BASE + "/chat/completions", headers=headers, json=payload)
     if res.status_code != 200:
-        raise RuntimeError(f"AI 返回 {res.status_code}: {res.text[:200]}")
+        raise RuntimeError(f"DSH 返回 {res.status_code}: {res.text[:200]}")
     ch = res.json()["choices"][0]
     if ch.get("finish_reason") == "length":
         raise RuntimeError("模型输出被截断")
@@ -156,7 +156,7 @@ async def parse_card(req: CardParseRequest):
     try:
         raw_txt = await _call_ai_chat([{"role": "user", "content": prompt}], max_tokens=1500, temperature=0.1)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail="调用 AI 失败: " + str(exc))
+        raise HTTPException(status_code=502, detail="调用 DSH 失败: " + str(exc))
 
     content = clean_fence(raw_txt)
     try:

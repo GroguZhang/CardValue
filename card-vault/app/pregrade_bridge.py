@@ -75,6 +75,7 @@ def _gemini_search_psa10_rmb(
     year_set: str, player: str, card_type: str, serial: str, raw_price: float
 ) -> Tuple[float, str]:
     """L2.5: 使用 gemini-flash-latest + google_search 联网查海外 PSA 10 实盘价，带 groundingChunks > 0 硬校验。"""
+    import json
     import urllib.request
 
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
