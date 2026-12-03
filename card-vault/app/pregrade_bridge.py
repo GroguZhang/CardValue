@@ -143,16 +143,16 @@ def _resolve_psa10_price(conn, row, ns: Dict[str, Any]) -> Tuple[float, str]:
     serial = str(row["serial"] or "") if "serial" in keys else ""
     is_auto = bool(row["is_auto"]) if "is_auto" in keys else False
 
-    # L1: 查本地 market_sales 同款 PSA 10 实盘成交
+    # L1: 查本地 market_sales 严格同款(anchor_ok=1) PSA 10 实盘成交，且必须高于裸卡估值
     try:
         r = conn.execute(
             "SELECT price, sold_date FROM market_sales "
-            "WHERE card_id = ? AND price > 0 "
+            "WHERE card_id = ? AND anchor_ok = 1 AND price > 0 "
             "AND (UPPER(title) LIKE '%PSA 10%' OR UPPER(title) LIKE '%PSA10%') "
             "ORDER BY sold_date DESC LIMIT 1",
             (card_id,),
         ).fetchone()
-        if r and float(r["price"] or 0) > 0:
+        if r and float(r["price"] or 0) > max(0.0, raw_price):
             return round(float(r["price"]), 2), f"本地实盘 PSA 10（{r['sold_date'] or '近期'}）"
     except Exception:
         pass
