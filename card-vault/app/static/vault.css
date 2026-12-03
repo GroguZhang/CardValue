@@ -47,6 +47,8 @@ html {
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
   background: var(--bg);
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 body {
@@ -843,11 +845,18 @@ a.market-sample:hover, a.market-sample:focus-visible {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  padding-right: 2.25rem !important;
+  background-position: right 0.65rem center;
+}
+.form-select-sm {
+  padding-right: 1.85rem !important;
 }
 
 @media (max-width: 767.98px) {
-  body { font-size: 14.5px; }
-  .vault-wrap { padding: 16px 14px 72px; }
+  body { font-size: 14.5px; max-width: 100%; overflow-x: clip; }
+  .vault-wrap { padding: 16px 14px 72px; max-width: 100%; overflow-x: clip; }
+  .header-actions > div:first-child { flex-wrap: wrap; }
+  .stat-badge { min-width: 0; padding: 8px 10px; }
 
   .vault-nav {
     position: static !important;

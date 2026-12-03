@@ -1259,20 +1259,41 @@ def build_router(ctx, fastapi):
     def api_source_map():
         """给前端用的「判定来源」映射：card_id → {label, note, verified}。"""
         conn = ctx.conn()
+        sales_map = {}
         try:
             rows = conn.execute(
                 "SELECT card_id, valuation_note, valuation_status, is_verified,"
-                "       price_lock_floor FROM cards WHERE COALESCE(status,'')!='已售出'"
+                "       price_lock_floor, est_raw_price FROM cards WHERE COALESCE(status,'')!='已售出'"
             ).fetchall()
+            for sr in conn.execute(
+                "SELECT card_id, "
+                "SUM(CASE WHEN LOWER(COALESCE(source,''))='ebay_manual' THEN 1 ELSE 0 END) AS eb_cnt, "
+                "COUNT(*) AS tot_cnt "
+                "FROM market_sales WHERE anchor_ok=1 AND price>0 AND COALESCE(card_id,'')!='' "
+                "GROUP BY card_id"
+            ).fetchall():
+                sales_map[str(sr[0])] = (int(sr[1] or 0), int(sr[2] or 0))
         except sqlite3.Error:
             rows = []
         finally:
             conn.close()
         out = {}
         for r in rows:
+            cid = str(_get(r, "card_id"))
             note = str(_get(r, "valuation_note") or "")
-            out[str(_get(r, "card_id"))] = {
-                "label": source_label(note, str(_get(r, "valuation_status") or "")),
+            lbl = source_label(note, str(_get(r, "valuation_status") or ""))
+            if lbl == "—":
+                eb_cnt, tot_cnt = sales_map.get(cid, (0, 0))
+                if eb_cnt > 0 and tot_cnt > eb_cnt:
+                    lbl = "卡淘 + eBay 实盘"
+                elif eb_cnt > 0:
+                    lbl = "130point/eBay 实盘"
+                elif tot_cnt > 0:
+                    lbl = "卡淘同款实盘"
+                elif float(_get(r, "est_raw_price") or 0) > 0:
+                    lbl = "人工估值"
+            out[cid] = {
+                "label": lbl,
                 "note": note[:120],
                 "verified": int(_get(r, "is_verified") or 0),
                 "floor": float(_get(r, "price_lock_floor") or 0),
@@ -1312,7 +1333,7 @@ def build_router(ctx, fastapi):
             noise_words = _active_noise_words(conn)
             player_full = str(_get(row, "player") or "").strip()
             rows = conn.execute(
-                "SELECT item_id, title, price, sold_date, bid_count, url FROM market_sales "
+                "SELECT item_id, title, price, sold_date, bid_count, url, source, anchor_ok FROM market_sales "
                 "WHERE price > 0 AND (card_id = ? OR (player_hint != '' AND player_hint = ?)) "
                 "ORDER BY CASE WHEN card_id = ? THEN 0 ELSE 1 END, sold_date DESC, id DESC LIMIT 400",
                 (card_id, player_full, card_id),
@@ -1339,8 +1360,13 @@ def build_router(ctx, fastapi):
                 "date": str(_get(r, "sold_date") or "")[:16],
                 "url": str(_get(r, "url") or ""),
             }
-            ok, why = _check_fn(row, {"title": title, "price": price, "bid_count": _get(r, "bid_count")},
-                                case_tokens, noise_words=noise_words)
+            src_val = str(_get(r, "source") or "").lower()
+            is_manual_anchor = (int(_get(r, "anchor_ok") or 0) == 1 and src_val in ("manual", "ebay_manual"))
+            if is_manual_anchor:
+                ok, why = True, "manual_anchor"
+            else:
+                ok, why = _check_fn(row, {"title": title, "price": price, "bid_count": _get(r, "bid_count")},
+                                    case_tokens, noise_words=noise_words)
             if ok:
                 item["reason"] = "ok"
                 same.append(item)

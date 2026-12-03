@@ -777,6 +777,13 @@ async def list_cards(status: Optional[str] = None, sport: Optional[str] = None,
     # 行情只挂在内存里的这份副本上，**绝不写回数据库**——
     # 采纳与否必须由用户点按钮决定（红线）。
     _attach_quotes(rows)
+    # 列表接口瘦身：剥离每张卡的 samples 成交明细（完整样本由 /api/cards/{card_id} 按需返回）
+    for _r in rows:
+        _mq = _r.get("market_quote")
+        if isinstance(_mq, dict) and "samples" in _mq:
+            _slim = {k: v for k, v in _mq.items() if k != "samples"}
+            _slim["has_samples"] = bool(_mq.get("samples"))
+            _r["market_quote"] = _slim
     market = _load_vault_quotes()
 
     # 用 market_sales 最新归档时间修正行情新鲜度，避免停更的 vault_quotes.json 触发虚假 187 小时告警
@@ -925,6 +932,8 @@ async def get_card_price_history(card_id: str):
         ORDER BY sold_date ASC, id ASC
     """, (card_id,))
     ms_rows = cursor.fetchall()
+    cursor.execute("SELECT est_raw_price FROM cards WHERE card_id = ?", (card_id,))
+    card_row = cursor.fetchone()
     conn.close()
 
     cur_est = float(card_row["est_raw_price"] or 0) if card_row else 0.0
@@ -3949,11 +3958,46 @@ def summary_daily():
         uncosted_count = total - costed
         uncosted_value = round(value - costed_value, 2)
 
-        prev_value = None
-        if snaps and snaps[0]["snap_date"] == _dt.now().strftime("%Y-%m-%d") and len(snaps) > 1:
-            prev_value = float(snaps[1]["total_value"] or 0)
-        elif snaps:
-            prev_value = float(snaps[0]["total_value"] or 0)
+        today_str = _dt.now().strftime("%Y-%m-%d")
+        if not snaps or snaps[0].get("snap_date") != today_str:
+            try:
+                conn.execute(
+                    "INSERT INTO daily_snapshot "
+                    "(snap_date, total_cards, valued_cards, total_cost, total_value, total_pnl, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(snap_date) DO UPDATE SET "
+                    "total_cards=excluded.total_cards, valued_cards=excluded.valued_cards, "
+                    "total_cost=excluded.total_cost, total_value=excluded.total_value, "
+                    "total_pnl=excluded.total_pnl, created_at=excluded.created_at",
+                    (today_str, total, valued, cost, value, round(value - cost, 2), now_str()),
+                )
+                conn.commit()
+                snaps.insert(0, {
+                    "snap_date": today_str,
+                    "total_cards": total,
+                    "valued_cards": valued,
+                    "total_cost": cost,
+                    "total_value": value,
+                    "total_pnl": round(value - cost, 2),
+                })
+            except Exception:
+                pass
+
+        prev_snap = None
+        if snaps and snaps[0].get("snap_date") == today_str and len(snaps) > 1:
+            prev_snap = snaps[1]
+        elif snaps and snaps[0].get("snap_date") != today_str:
+            prev_snap = snaps[0]
+
+        prev_value = float(prev_snap["total_value"] or 0) if prev_snap else None
+        prev_snap_date = prev_snap.get("snap_date") if prev_snap else None
+        delta_days = None
+        if prev_snap_date:
+            try:
+                delta_days = (_dt.strptime(today_str, "%Y-%m-%d") - _dt.strptime(str(prev_snap_date)[:10], "%Y-%m-%d")).days
+            except Exception:
+                delta_days = None
+        delta_label = "日变动" if (delta_days is not None and delta_days <= 1) else (f"较 {prev_snap_date} 变动" if prev_snap_date else "日变动")
 
         delta = round(value - prev_value, 2) if prev_value is not None else None
         delta_pct = round((value - prev_value) / prev_value * 100, 2) if prev_value else None
@@ -3994,6 +4038,8 @@ def summary_daily():
 
         "day_delta": delta,
         "day_delta_pct": delta_pct,
+        "prev_snap_date": prev_snap_date,
+        "delta_label": delta_label,
         "top_gainers": movers,
         "top_losers": losers,
         "snapshots": snaps[:14],
@@ -4921,7 +4967,7 @@ def pwa_icon_512():
 
 @app.get("/mobile", response_class=HTMLResponse)
 async def mobile_page(request: Request):
-    return templates.TemplateResponse("mobile.html", {"request": request})
+    return templates.TemplateResponse(request=request, name="mobile.html")
 
 
 @app.get("/api/mobile/info")

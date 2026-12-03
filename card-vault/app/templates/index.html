@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-title" content="Card Vault">
   <link rel="apple-touch-icon" href="/pwa-icon-192.png">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <link rel="stylesheet" href="/static/vault.css">
+  <link rel="stylesheet" href="/static/vault.css?v=20261203">
 </head>
 <body>
   <!-- 运动分类的建议项，由 renderSportDatalist() 填；录入框与编辑框共用同一份 -->
@@ -121,7 +121,7 @@
               <div class="stat-trio mb-3" id="stats-trio">
                 <div class="cell d-none"><div class="k">总市值</div><div class="v text-success" id="st-value">--</div></div>
                 <div class="cell d-none"><div class="k">有成本盈亏</div><div class="v" id="st-pnl">--</div></div>
-                <div class="cell"><div class="k">日变动</div><div class="v" id="st-delta">--</div></div>
+                <div class="cell"><div class="k" id="st-delta-label">日变动</div><div class="v" id="st-delta">--</div></div>
                 <div class="cell"><div class="k">估值覆盖率</div><div class="v text-info" id="st-coverage">--</div><div class="text-secondary" style="font-size:0.62rem;margin-top:2px;" id="st-value-split"></div></div>
                 <div class="cell"><div class="k">榜首单卡</div><div class="v text-warning" id="dash-top-val">¥0</div></div>
               </div>
@@ -568,7 +568,6 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary" onclick="reprocessPhoto('front', 'original')">原图</button>
                 <button type="button" class="btn btn-sm btn-outline-info" onclick="openPerspectiveModal('front')">📐 智能拉正</button>
                 <button type="button" class="btn btn-sm btn-outline-success" onclick="openCenteringModal('front')">🎯 居中预评</button>
-                <button type="button" class="btn btn-sm btn-outline-primary" onclick="openPreGradeModal('front')">🏆 PSA 4维预评</button>
                 <button type="button" class="btn btn-sm btn-outline-warning" onclick="openAiPregradeRoiModal()">🔬 AI预评 &amp; ROI</button>
                 <span class="photo-note" id="note-front"></span>
               </div>
@@ -585,7 +584,6 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary" onclick="reprocessPhoto('back', 'original')">原图</button>
                 <button type="button" class="btn btn-sm btn-outline-info" onclick="openPerspectiveModal('back')">📐 智能拉正</button>
                 <button type="button" class="btn btn-sm btn-outline-success" onclick="openCenteringModal('back')">🎯 居中预评</button>
-                <button type="button" class="btn btn-sm btn-outline-primary" onclick="openPreGradeModal('back')">🏆 PSA 4维预评</button>
                 <span class="photo-note" id="note-back"></span>
               </div>
             </div>
@@ -1264,9 +1262,9 @@
                     <button type="button" class="btn btn-outline-warning flex-fill py-2" onclick="openAiPregradeRoiModal(true)">
                       🔬 联动测算送评 ROI
                     </button>
-                    <button type="button" class="btn btn-outline-info flex-fill py-2" onclick="openPregradeReport()">
+                    <a id="pg-report-link" href="#" target="_blank" rel="noopener" class="btn btn-outline-info flex-fill py-2" onclick="return syncPregradeReportHref()">
                       📄 导出预评级报告 (PDF)
-                    </button>
+                    </a>
                   </div>
                 </div>
               </div>
@@ -3513,7 +3511,7 @@
       // 已评级卡（如 PSA 9 / BGS 9.5）隐藏裸卡居中/4维预评按钮，避免拿塑料壳算居中度
       const gName = String(card.grader || '').trim().toUpperCase();
       const isGradedSlab = !!(gName && gName !== 'RAW' && gName !== '裸卡' && gName !== 'NONE' && Number(card.grade_score || 0) > 0);
-      document.querySelectorAll('#detailModal [onclick*="openCenteringModal"], #detailModal [onclick*="open4DPregradeModal"], #detailModal [onclick*="openAiPregradeRoiModal"]').forEach(function (btn) {
+      document.querySelectorAll('#detailModal [onclick*="openCenteringModal"], #detailModal [onclick*="open4DPregradeModal"], #detailModal [onclick*="openPreGradeModal"], #detailModal [onclick*="openAiPregradeRoiModal"]').forEach(function (btn) {
         btn.style.display = isGradedSlab ? 'none' : '';
       });
 
@@ -3554,6 +3552,17 @@
       document.getElementById('detail-fields').innerHTML = detailFieldsHtml(card);
       if (typeof fillGradeBox === 'function') fillGradeBox(card);
       renderMarket(card);
+      if (card.market_quote && card.market_quote.has_samples && !Array.isArray(card.market_quote.samples)) {
+        fetch('/api/cards/' + encodeURIComponent(cardId))
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (full) {
+            if (full && full.card_id === DETAIL_CID) {
+              CARD_CACHE[cardId] = full;
+              renderMarket(full);
+            }
+          })
+          .catch(function () {});
+      }
       if (typeof loadCardAlerts === 'function') loadCardAlerts(cardId);
       if (typeof loadCardArchive === 'function') loadCardArchive(cardId);
       if (typeof loadCardCerts === 'function') loadCardCerts(cardId);
@@ -5478,9 +5487,55 @@
       document.getElementById("pg-corners-select").value = "10";
       document.getElementById("pg-edges-select").value = "10";
       document.getElementById("pg-surface-select").value = "10";
-      
+
+      const snapSelectVal = (selId, rawScore) => {
+        const sel = document.getElementById(selId);
+        if (!sel || rawScore === null || rawScore === undefined || isNaN(Number(rawScore))) return;
+        const target = Number(rawScore);
+        let best = sel.options[0] ? sel.options[0].value : "10";
+        let minDiff = 999;
+        Array.from(sel.options).forEach(opt => {
+          const v = parseFloat(opt.value);
+          if (!isNaN(v) && Math.abs(v - target) < minDiff) {
+            minDiff = Math.abs(v - target);
+            best = opt.value;
+          }
+        });
+        sel.value = best;
+      };
+
+      const applySavedPregrade = (rec) => {
+        if (!rec || PREGRADE_STATE.cardId !== DETAIL_CID) return;
+        if (rec.centering_score) {
+          PREGRADE_STATE.centering.score = Number(rec.centering_score);
+          document.getElementById("pg-cent-badge").textContent = PREGRADE_STATE.centering.score + " 分 (" + (PREGRADE_STATE.centering.score >= 9.5 ? "55/45" : "已实测") + ")";
+        }
+        snapSelectVal("pg-corners-select", rec.corners_score);
+        snapSelectVal("pg-edges-select", rec.edges_score);
+        snapSelectVal("pg-surface-select", rec.surface_score);
+        recalcOverallGrade();
+        if (typeof syncPregradeReportHref === 'function') syncPregradeReportHref();
+      };
+
       recalcOverallGrade();
-      
+      if (typeof syncPregradeReportHref === 'function') syncPregradeReportHref();
+
+      // 自动读取已保存的 AI 预评记录（若有），避免每次打开都重置为 10/10/10/10
+      if (window._PG_LEADERBOARD_MAP && window._PG_LEADERBOARD_MAP[DETAIL_CID]) {
+        applySavedPregrade(window._PG_LEADERBOARD_MAP[DETAIL_CID]);
+      } else {
+        fetch('/api/pregrade/leaderboard?limit=200')
+          .then(r => r.ok ? r.json() : null)
+          .then(d => {
+            if (d && Array.isArray(d.items)) {
+              window._PG_LEADERBOARD_MAP = {};
+              d.items.forEach(it => { if (it.card_id) window._PG_LEADERBOARD_MAP[it.card_id] = it; });
+              if (window._PG_LEADERBOARD_MAP[DETAIL_CID]) applySavedPregrade(window._PG_LEADERBOARD_MAP[DETAIL_CID]);
+            }
+          })
+          .catch(() => {});
+      }
+
       const modalEl = document.getElementById("preGradeModal");
       bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
@@ -5689,6 +5744,8 @@
 
       set("st-value", "¥" + Math.round(d1.total_value || 0).toLocaleString(), "text-success");
 
+      var deltaLblEl = document.getElementById("st-delta-label");
+      if (deltaLblEl) deltaLblEl.textContent = d1.delta_label || "日变动";
       var dd = d1.day_delta;
       if (dd === null || dd === undefined) {
         set("st-delta", "暂无对比", "text-secondary");
@@ -7245,9 +7302,9 @@
       const verdict = (ev > 0 && net10 > 0) ? '<span class="text-success fw-bold">✅ 值得送评</span>' : '<span class="text-warning fw-bold">⚠️ 谨慎/不建议</span>';
       out.innerHTML = `${verdict}（<b>${mult}x</b>）｜ 评到10净赚 <b>¥${net10}</b> ｜ 期望收益(EV) <b>¥${ev}</b>`;
     }
-    function openPregradeReport() {
+    function buildPregradeReportUrl() {
       const cardId = typeof DETAIL_CID !== 'undefined' ? DETAIL_CID : null;
-      if (!cardId) return;
+      if (!cardId) return '#';
       let url = `/api/cards/${encodeURIComponent(cardId)}/pregrade/report`;
       const params = [];
       const cen = typeof PREGRADE_STATE !== 'undefined' ? PREGRADE_STATE.centering : null;
@@ -7263,6 +7320,17 @@
         }
       }
       if (params.length) url += '?' + params.join('&');
+      return url;
+    }
+    function syncPregradeReportHref() {
+      const url = buildPregradeReportUrl();
+      const el = document.getElementById('pg-report-link');
+      if (el && url !== '#') el.href = url;
+      return url !== '#';
+    }
+    function openPregradeReport() {
+      const url = buildPregradeReportUrl();
+      if (url === '#') return;
       window.open(url, '_blank');
     }
   </script>

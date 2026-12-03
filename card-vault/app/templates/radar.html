@@ -316,7 +316,9 @@
       }
       const lv = LEVEL_CHIP[h.competition_level] || LEVEL_CHIP.normal;
       if (h.competition_label) {
-        out.push('<span class="chip ' + lv.cls + '">' + lv.icon + ' ' + esc(h.competition_label) + '</span>');
+        const lbl = String(h.competition_label);
+        const hasLeadingEmoji = /^[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(lbl.trim());
+        out.push('<span class="chip ' + lv.cls + '">' + (hasLeadingEmoji ? '' : (lv.icon + ' ')) + esc(lbl) + '</span>');
       }
       if (h.condition_flag) {
         out.push('<span class="chip chip-hot">⚠️ ' + esc(h.condition_note || '残卡') + '</span>');
@@ -606,7 +608,7 @@
         '<span class="text-secondary">监控 <b class="text-white">' + (s.players || 0) + '</b> 人' +
           ' · 接口 <b class="text-white">' + (s.raw || 0) + '</b> 行' +
           ' · 窗口内 <b class="text-white">' + (s.window || 0) + '</b> 条' +
-          ' · 真漏 <b class="text-white">' + (s.hits || 0) + '</b> 张' +
+          ' · 本轮捕获 真漏 <b class="text-white">' + (s.hits || 0) + '</b> 张' +
           ' · 准漏 <b class="text-white">' + (s.near_miss || 0) + '</b> 张' +
           (s.blind ? ' · 起拍观察 <b class="text-white">' + s.blind + '</b> 张' : '') +
           (s.candidates ? ' · 候选 <b class="text-white">' + s.candidates + '</b>' : '') +
