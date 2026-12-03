@@ -839,12 +839,18 @@ a.market-sample:hover, a.market-sample:focus-visible {
 
 /* ========================= 响应式 ========================= */
 .row.g-2 > [class*="col-"] { min-width: 0; }
+.form-select {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 @media (max-width: 767.98px) {
   body { font-size: 14.5px; }
   .vault-wrap { padding: 16px 14px 72px; }
 
   .vault-nav {
+    position: static !important;
     margin: -4px -6px 20px;
     padding: 12px 14px;
     border-radius: var(--r-md);

@@ -1390,13 +1390,14 @@ def build_router(ctx, fastapi):
         import importlib
         import sys as _sys
         out = {}
-        for mod_name in ("identity_match", "pricing_engine_v1", "checklist_anchor_v35"):
+        for mod_name in ("identity_match", "pricing_engine_v1", "checklist_anchor_v35", "pregrade_bridge"):
             if mod_name in _sys.modules:
                 importlib.reload(_sys.modules[mod_name])
                 out[mod_name] = "reloaded"
         # 热替换现有 FastAPI 路由与 main 命名空间钩子，让新代码 100% 立即接管而无需重启容器
         pe_new = _sys.modules.get("pricing_engine_v1")
         ca_new = _sys.modules.get("checklist_anchor_v35")
+        pg_new = _sys.modules.get("pregrade_bridge")
         app_obj = ctx.ns.get("app")
         target_ns_list = [ctx.ns]
         if app_obj is not None:
@@ -1423,6 +1424,12 @@ def build_router(ctx, fastapi):
                 r for r in app_obj.router.routes if getattr(r, "path", "") not in new_paths
             ]
             app_obj.include_router(new_router)
+            if pg_new is not None and hasattr(pg_new, "attach"):
+                pg_paths = {"/api/cards/{card_id}/pregrade", "/api/cards/{card_id}/pregrade/report", "/api/pregrade/leaderboard"}
+                app_obj.router.routes[:] = [
+                    r for r in app_obj.router.routes if getattr(r, "path", "") not in pg_paths
+                ]
+                out["pregrade_reattached"] = pg_new.attach(ctx.ns)
             app_obj.middleware_stack = app_obj.build_middleware_stack()
             out["router_hot_swapped"] = True
         return {"status": "success", "reloaded": out}

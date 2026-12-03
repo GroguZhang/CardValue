@@ -11,6 +11,76 @@ DSH_API_BASE = os.getenv("DSH_API_BASE", "http://localhost:18899/v1")
 DSH_API_KEY = os.getenv("DSH_API_KEY", "")
 VAULT_API_BASE = os.getenv("VAULT_API_BASE", "http://localhost:8088")
 DSH_MODEL = os.getenv("DSH_MODEL", "deepseek-official/deepseek-flash")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-lite-latest").strip() or "gemini-flash-lite-latest"
+GEMINI_BASE_URL = os.getenv("CARD_VISION_BASE_URL", "https://generativelanguage.googleapis.com").rstrip("/")
+
+
+async def _call_ai_chat(
+    messages: list,
+    *,
+    max_tokens: int = 2000,
+    temperature: float = 0.1,
+    timeout: float = 12.0,
+) -> str:
+    """统一 AI 调用入口：优先使用 Gemini Paid API，未配置或失败时回退 DSH（12s 超时防挂死）。"""
+    if GEMINI_API_KEY:
+        parts = []
+        for msg in messages:
+            content = msg.get("content")
+            if isinstance(content, str):
+                parts.append({"text": content})
+            elif isinstance(content, list):
+                for item in content:
+                    if item.get("type") == "text":
+                        parts.append({"text": item.get("text", "")})
+                    elif item.get("type") == "image_url":
+                        u = (item.get("image_url") or {}).get("url", "")
+                        if ";base64," in u:
+                            mime, b64 = u.split(";base64,", 1)
+                            mime = mime.replace("data:", "") or "image/jpeg"
+                            parts.append({"inline_data": {"mime_type": mime, "data": b64}})
+        gem_payload = {
+            "contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens},
+        }
+        url = f"{GEMINI_BASE_URL}/v1beta/models/{GEMINI_MODEL}:generateContent"
+        try:
+            async with httpx.AsyncClient(timeout=45.0) as client:
+                r = await client.post(
+                    url,
+                    headers={"Content-Type": "application/json", "X-goog-api-key": GEMINI_API_KEY},
+                    json=gem_payload,
+                )
+            if r.status_code == 200:
+                data = r.json()
+                cands = data.get("candidates") or []
+                cparts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
+                txt = "".join(str(p.get("text") or "") for p in cparts).strip()
+                if txt:
+                    return txt
+        except Exception:
+            pass
+
+    headers = {
+        "Authorization": f"Bearer {DSH_API_KEY}",
+        "Content-Type": "application/json; charset=utf-8",
+    }
+    payload = {
+        "model": DSH_MODEL,
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+    }
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        res = await client.post(DSH_API_BASE + "/chat/completions", headers=headers, json=payload)
+    if res.status_code != 200:
+        raise RuntimeError(f"AI 返回 {res.status_code}: {res.text[:200]}")
+    ch = res.json()["choices"][0]
+    if ch.get("finish_reason") == "length":
+        raise RuntimeError("模型输出被截断")
+    msg = ch.get("message") or {}
+    return str(msg.get("content") or msg.get("reasoning_content") or "")
 
 NL = chr(10)
 FENCE = chr(96) * 3
@@ -84,21 +154,11 @@ async def parse_card(req: CardParseRequest):
         "temperature": 0.1,
     }
     try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            res = await client.post(
-                DSH_API_BASE + "/chat/completions", headers=headers, json=payload
-            )
+        raw_txt = await _call_ai_chat([{"role": "user", "content": prompt}], max_tokens=1500, temperature=0.1)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail="调用 DSH 失败: " + str(exc))
+        raise HTTPException(status_code=502, detail="调用 AI 失败: " + str(exc))
 
-    if res.status_code != 200:
-        raise HTTPException(
-            status_code=502,
-            detail="DSH 返回 " + str(res.status_code) + ": " + res.text[:300],
-        )
-
-    data = res.json()
-    content = clean_fence(data["choices"][0]["message"]["content"])
+    content = clean_fence(raw_txt)
     try:
         parsed = json.loads(content)
     except Exception:
@@ -266,21 +326,11 @@ async def vision_card(req: VisionParseRequest):
         "max_tokens": 4000,
     }
     try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            res = await client.post(
-                DSH_API_BASE + "/chat/completions", headers=headers, json=payload
-            )
+        raw_txt = await _call_ai_chat(payload["messages"], max_tokens=4000, temperature=0.1)
     except Exception as exc:
         raise HTTPException(status_code=502, detail="调用视觉模型失败: " + str(exc))
 
-    if res.status_code != 200:
-        raise HTTPException(
-            status_code=502,
-            detail="视觉模型返回 " + str(res.status_code) + ": " + res.text[:300],
-        )
-
-    data = res.json()
-    content = clean_fence(data["choices"][0]["message"]["content"])
+    content = clean_fence(raw_txt)
     try:
         parsed = json.loads(content)
     except Exception:
@@ -625,13 +675,8 @@ async def _ask_vision_dimensions(title, image_b64, centering_note):
         "max_tokens": 6000,
     }
     try:
-        async with httpx.AsyncClient(timeout=120.0) as client:
-            res = await client.post(
-                DSH_API_BASE + "/chat/completions", headers=headers, json=payload
-            )
-        if res.status_code != 200:
-            return None
-        raw = clean_fence(res.json()["choices"][0]["message"]["content"])
+        raw_txt = await _call_ai_chat([{"role": "user", "content": content}], max_tokens=4000, temperature=0.1)
+        raw = clean_fence(raw_txt)
         return json.loads(raw)
     except Exception:
         return None
@@ -800,14 +845,8 @@ async def _listing_model(title, entity, fmv, condition):
         "temperature": 0.2,
         "max_tokens": 6000,
     }
-    async with httpx.AsyncClient(timeout=150.0) as client:
-        res = await client.post(DSH_API_BASE + "/chat/completions", headers=headers, json=payload)
-    if res.status_code != 200:
-        raise RuntimeError("DSH 返回 %d" % res.status_code)
-    ch = res.json()["choices"][0]
-    if ch.get("finish_reason") == "length":
-        raise RuntimeError("模型输出被截断")
-    data = json.loads(clean_fence(ch["message"]["content"]))
+    raw_txt = await _call_ai_chat([{"role": "user", "content": prompt}], max_tokens=4000, temperature=0.2)
+    data = json.loads(clean_fence(raw_txt))
     return {
         "status": "success",
         "cardhobby_title": str(data.get("cardhobby_title") or "")[:60],
@@ -980,13 +1019,8 @@ async def cl_import_text(req: ChecklistImportRequest):
     }
     
     try:
-        async with httpx.AsyncClient(timeout=90.0) as client:
-            res = await client.post(DSH_API_BASE + "/chat/completions", headers=headers, json=payload)
-        if res.status_code != 200:
-            raise RuntimeError(f"DSH 返回错误码 {res.status_code}")
-        
-        msg = res.json()["choices"][0]["message"]
-        content = clean_fence(msg.get("content") or msg.get("reasoning_content") or "")
+        raw_txt = await _call_ai_chat([{"role": "user", "content": prompt}], max_tokens=3000, temperature=0.1)
+        content = clean_fence(raw_txt)
         items = json.loads(content)
         if not isinstance(items, list):
             if isinstance(items, dict) and "cards" in items:

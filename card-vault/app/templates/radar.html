@@ -399,7 +399,7 @@
           '<td data-label="现价" style="width: 104px;">' +
             '<div class="cell-val">' +
               '<div class="price-now">' + money(h.current_price) + '</div>' +
-              '<div class="bid-meta">' + h.bid_count + ' 出价 / ' + h.out_count + ' 围观</div>' +
+              '<div class="bid-meta">' + h.bid_count + ' 出价' + ((h.out_count && h.out_count > h.bid_count) ? (' / ' + h.out_count + ' 围观') : '') + '</div>' +
             '</div>' +
           '</td>' +
           '<td data-label="埋价红线">' +

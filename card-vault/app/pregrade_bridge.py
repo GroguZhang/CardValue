@@ -129,6 +129,18 @@ def _gemini_search_psa10_rmb(
         return 0.0, ""
 
 
+def _default_psa_fee_rmb(raw_price: float, psa10_price: float) -> float:
+    """按 PSA 申报价值分档计算合理评级费（人民币）。"""
+    ref = max(float(raw_price or 0), float(psa10_price or 0))
+    if ref <= 3500:
+        return 250.0
+    if ref <= 10000:
+        return 450.0
+    if ref <= 25000:
+        return 900.0
+    return 1800.0
+
+
 def _resolve_psa10_price(conn, row, ns: Dict[str, Any]) -> Tuple[float, str]:
     """四级自动获取 PSA 10 参考价：L1 本地实盘 -> L2 scrapling -> L2.5 Gemini 联网 -> L3 行业保守倍率估算。"""
     keys = row.keys()
@@ -469,10 +481,11 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
                     "tag_est": 8,
                 }
 
+            eff_fee = _default_psa_fee_rmb(raw_price, psa10_price) if grading_fee == 250.0 else grading_fee
             roi = compute_grading_roi(
                 raw_price=raw_price,
                 psa10_price=psa10_price,
-                grading_fee=grading_fee,
+                grading_fee=eff_fee,
                 gem_rate=gem_rate,
                 price_source=price_source,
             )
@@ -539,7 +552,8 @@ def attach(ns: Dict[str, Any]) -> Dict[str, Any]:
         finally:
             conn.close()
 
-        roi = compute_grading_roi(raw_price, psa10_price, grading_fee, gem_rate, price_source=price_source)
+        eff_fee = _default_psa_fee_rmb(raw_price, psa10_price) if grading_fee == 250.0 else grading_fee
+        roi = compute_grading_roi(raw_price, psa10_price, eff_fee, gem_rate, price_source=price_source)
         full = _run_grading_lab_full(
             front_photo,
             back_photo,

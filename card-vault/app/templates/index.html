@@ -2211,8 +2211,12 @@
         if (g[q.grade_bucket]) head += ' · <span class="text-secondary">同档=' + g[q.grade_bucket] + '</span>';
       }
       if (cur > 0) {
-        const pct = (q.median_rmb / cur - 1) * 100;
+        const refVal = q.latest_rmb || q.median_rmb;
+        const pct = (refVal / cur - 1) * 100;
         head += ' · 相对当前估值 ' + (pct >= 0 ? '+' : '') + pct.toFixed(0) + '%';
+        if (q.median_rmb && q.latest_rmb && q.median_rmb !== q.latest_rmb) {
+          head += '（同款中位 ¥' + money(q.median_rmb) + '）';
+        }
       }
       if (q.updated_ts) {
         head += ' · 抓取于 ' + fmtLocal(new Date(q.updated_ts * 1000).toISOString()) ;
@@ -3506,6 +3510,12 @@
         return;
       }
       DETAIL_CID = cardId;
+      // 已评级卡（如 PSA 9 / BGS 9.5）隐藏裸卡居中/4维预评按钮，避免拿塑料壳算居中度
+      const gName = String(card.grader || '').trim().toUpperCase();
+      const isGradedSlab = !!(gName && gName !== 'RAW' && gName !== '裸卡' && gName !== 'NONE' && Number(card.grade_score || 0) > 0);
+      document.querySelectorAll('#detailModal [onclick*="openCenteringModal"], #detailModal [onclick*="open4DPregradeModal"], #detailModal [onclick*="openAiPregradeRoiModal"]').forEach(function (btn) {
+        btn.style.display = isGradedSlab ? 'none' : '';
+      });
 
       document.getElementById('detail-player').textContent = showText(card.player) || '未命名';
       const sportEl = document.getElementById('detail-sport');
@@ -5023,7 +5033,16 @@
         badge.className = "badge bg-" + (data.tag || "success");
       }
 
-      document.getElementById("cent-verdict-title").textContent = data.title || "💎 完美居中";
+      let resolvedTitle = data.title || "";
+      if (!resolvedTitle) {
+        const gTxt = String(data.psa_grade || "");
+        if (/OC|严重偏版/i.test(gTxt)) resolvedTitle = "🔴 严重偏版 (OC)";
+        else if (/PSA 8|NM-MT/i.test(gTxt)) resolvedTitle = "🟠 肉眼可见偏版";
+        else if (/PSA 9|Mint/i.test(gTxt)) resolvedTitle = "🟡 居中尚可";
+        else if (/门槛|60\/40/i.test(gTxt)) resolvedTitle = "🟢 优良居中";
+        else resolvedTitle = "💎 完美居中";
+      }
+      document.getElementById("cent-verdict-title").textContent = resolvedTitle;
       document.getElementById("cent-recommendation").textContent = data.recommendation || "";
       CENT_STATE.latestVerdict = data.verdict_text;
     }
@@ -7174,30 +7193,57 @@
       const cardId = typeof DETAIL_CID !== 'undefined' ? DETAIL_CID : null;
       if (!cardId) return;
       const el = document.getElementById('aiPregradeRoiResult');
-      el.innerHTML = '正在测算...';
+      el.innerHTML = '<div class="text-info">⏳ 正在调用视觉检测与 PSA 10 查价（首次约 5~15 秒，已有缓存秒出）...</div>';
       new bootstrap.Modal(document.getElementById('aiPregradeRoiModal')).show();
       try {
         let url = `/api/cards/${encodeURIComponent(cardId)}/pregrade`;
+        let reportUrl = `/api/cards/${encodeURIComponent(cardId)}/pregrade/report`;
         const _cs = typeof PREGRADE_STATE !== 'undefined' && PREGRADE_STATE.centering ? (typeof PREGRADE_STATE.centering === 'object' ? PREGRADE_STATE.centering.score : PREGRADE_STATE.centering) : null;
         if (useCalibrated && _cs !== null && !isNaN(Number(_cs))) {
           url += `?calibrated_centering=${encodeURIComponent(Number(_cs))}`;
+          reportUrl += `?calibrated_centering=${encodeURIComponent(Number(_cs))}`;
         }
         const res = await fetch(url, { method: 'POST' });
         const data = await res.json();
         const p = data.pregrade || {};
         const r = data.roi || {};
-        let html = `<div class="mb-2"><strong>综合预估：</strong>${p.overall_score ?? '-'} ｜ 居中 ${p.centering_score ?? '-'} / 卡角 ${p.corners_score ?? '-'} / 卡边 ${p.edges_score ?? '-'} / 表面 ${p.surface_score ?? '-'}</div>`;
-        html += `<div class="mb-2 small text-muted">参考分：PSA ${p.psa_est ?? '-'} ｜ BGS ${p.bgs_est ?? '-'} ｜ TAG ${p.tag_est ?? '-'}</div>`;
-        if (r.available) {
-          html += `<hr><div class="fw-bold mb-1">${r.verdict}（${r.multiplier}x）</div>`;
-          html += `<div class="small">裸卡 ¥${r.raw_price} → PSA10 ¥${r.psa10_price} ｜ 评级费 ¥${r.grading_fee}<br>评到10分净赚 <b>¥${r.net_if_10}</b> ｜ 期望收益 <b>¥${r.expected_value}</b></div>`;
-        } else {
-          html += `<hr><div class="text-muted small">${r.reason || '暂无足够价格数据测算 ROI'}</div>`;
-        }
+        let html = `<div class="mb-2 text-light"><strong>综合预估：</strong>${p.overall_score ?? '-'} ｜ 居中 ${p.centering_score ?? '-'} / 卡角 ${p.corners_score ?? '-'} / 卡边 ${p.edges_score ?? '-'} / 表面 ${p.surface_score ?? '-'}</div>`;
+        html += `<div class="mb-2 small text-secondary">参考分：PSA ${p.psa_est ?? '-'} ｜ BGS ${p.bgs_est ?? '-'} ｜ TAG ${p.tag_est ?? '-'}</div>`;
+        html += `<hr class="border-secondary"><div class="small text-info mb-2">PSA 10 价格来源：${esc(r.price_source || '可自由修改下方价格实时重算')}</div>`;
+        html += `
+          <div class="row g-2 mb-2">
+            <div class="col-4"><label class="form-label small text-secondary mb-0">裸卡估值(¥)</label><input id="m-roi-raw" type="number" class="form-control form-control-sm bg-dark text-white border-secondary" value="${Number(r.raw_price || 0)}" oninput="recalcModalRoi()"></div>
+            <div class="col-4"><label class="form-label small text-secondary mb-0">PSA 10 价(¥)</label><input id="m-roi-p10" type="number" class="form-control form-control-sm bg-dark text-white border-secondary" value="${Number(r.psa10_price || 0)}" oninput="recalcModalRoi()"></div>
+            <div class="col-4"><label class="form-label small text-secondary mb-0">评级费(¥)</label><input id="m-roi-fee" type="number" class="form-control form-control-sm bg-dark text-white border-secondary" value="${Number(r.grading_fee || 250)}" oninput="recalcModalRoi()"></div>
+          </div>
+          <div class="mb-2"><label class="form-label small text-secondary mb-0">出 10 把握：<b id="m-roi-rate-lbl" class="text-white">55%</b></label><input id="m-roi-rate" type="range" class="form-range" min="0" max="100" value="55" oninput="recalcModalRoi()"></div>
+          <div id="m-roi-out" class="p-2 rounded bg-dark border border-secondary small mb-3"></div>
+          <div class="d-flex justify-content-end"><a href="${reportUrl}" target="_blank" rel="noopener" class="btn btn-sm btn-info fw-bold">📄 打开完整图文预评报告 (可打印 PDF)</a></div>
+        `;
         el.innerHTML = html;
+        recalcModalRoi();
       } catch (e) {
         el.innerHTML = `<span class="text-danger">测算失败：${e}</span>`;
       }
+    }
+    function recalcModalRoi() {
+      const raw = parseFloat((document.getElementById('m-roi-raw') || {}).value) || 0;
+      const p10 = parseFloat((document.getElementById('m-roi-p10') || {}).value) || 0;
+      const fee = parseFloat((document.getElementById('m-roi-fee') || {}).value) || 0;
+      const rate = (parseFloat((document.getElementById('m-roi-rate') || {}).value) || 0) / 100;
+      const lbl = document.getElementById('m-roi-rate-lbl');
+      if (lbl) lbl.textContent = Math.round(rate * 100) + '%';
+      const out = document.getElementById('m-roi-out');
+      if (!out) return;
+      if (raw <= 0 || p10 <= 0) {
+        out.innerHTML = '<span class="text-secondary">请输入裸卡与 PSA 10 参考价即可实时测算</span>';
+        return;
+      }
+      const mult = (p10 / raw).toFixed(2);
+      const net10 = Math.round(p10 - raw - fee);
+      const ev = Math.round(rate * (p10 - raw - fee) + (1 - rate) * (-fee));
+      const verdict = (ev > 0 && net10 > 0) ? '<span class="text-success fw-bold">✅ 值得送评</span>' : '<span class="text-warning fw-bold">⚠️ 谨慎/不建议</span>';
+      out.innerHTML = `${verdict}（<b>${mult}x</b>）｜ 评到10净赚 <b>¥${net10}</b> ｜ 期望收益(EV) <b>¥${ev}</b>`;
     }
     function openPregradeReport() {
       const cardId = typeof DETAIL_CID !== 'undefined' ? DETAIL_CID : null;

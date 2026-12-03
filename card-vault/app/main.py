@@ -779,13 +779,26 @@ async def list_cards(status: Optional[str] = None, sport: Optional[str] = None,
     _attach_quotes(rows)
     market = _load_vault_quotes()
 
+    # 用 market_sales 最新归档时间修正行情新鲜度，避免停更的 vault_quotes.json 触发虚假 187 小时告警
+    latest_ms_ts = 0
+    try:
+        c_ts = get_db()
+        r_ts = c_ts.execute("SELECT MAX(archived_at) FROM market_sales WHERE anchor_ok = 1").fetchone()
+        c_ts.close()
+        if r_ts and r_ts[0]:
+            latest_ms_ts = int(_dt.strptime(str(r_ts[0])[:19], "%Y-%m-%d %H:%M:%S").timestamp())
+    except Exception:
+        pass
+    eff_scan_ts = max(int(market.get("scan_ts") or 0), latest_ms_ts)
+    eff_age_h = round(max(0.0, (time.time() - eff_scan_ts) / 3600.0), 1) if eff_scan_ts > 0 else market["age_hours"]
+
     return {
         "cards": rows,
         "sort": sort_key,
         "market": {
-            "scan_ts": market["scan_ts"],
-            "age_hours": market["age_hours"],
-            "stale": market["stale"],
+            "scan_ts": eff_scan_ts,
+            "age_hours": eff_age_h,
+            "stale": eff_age_h > QUOTE_TTL_HOURS,
             "quoted": sum(1 for c in rows if c.get("market_quote")),
         },
         "stats": {
@@ -905,8 +918,13 @@ async def get_card_price_history(card_id: str):
     """, (card_id,))
     rows = cursor.fetchall()
 
-    cursor.execute("SELECT est_raw_price FROM cards WHERE card_id = ?", (card_id,))
-    card_row = cursor.fetchone()
+    cursor.execute("""
+        SELECT sold_date, price, title
+        FROM market_sales
+        WHERE card_id = ? AND anchor_ok = 1 AND price > 0
+        ORDER BY sold_date ASC, id ASC
+    """, (card_id,))
+    ms_rows = cursor.fetchall()
     conn.close()
 
     cur_est = float(card_row["est_raw_price"] or 0) if card_row else 0.0
@@ -921,21 +939,20 @@ async def get_card_price_history(card_id: str):
         for r in rows
     ]
 
-    vault_quotes = _load_vault_quotes()
-    card_quote = _quote_for(vault_quotes.get("quotes", {}), card_id)
-    comps = []
-    if card_quote and isinstance(card_quote.get("samples"), list):
-        for s in card_quote["samples"]:
-            try:
-                p = float(s.get("price") or 0)
-                if p > 0:
-                    comps.append({
-                        "price": p,
-                        "date": s.get("closed_str") or "",
-                        "title": s.get("title") or ""
-                    })
-            except Exception:
-                pass
+    # 按 YYYY-MM-DD 合并同日多笔实盘成交（取当日均价），避免横轴出现大量重复日期平点
+    day_buckets = {}
+    for mr in ms_rows:
+        try:
+            p = float(mr["price"] or 0)
+            d_str = str(mr["sold_date"] or "").strip()[:10]
+            if p > 0 and len(d_str) >= 10:
+                day_buckets.setdefault(d_str, []).append(p)
+        except Exception:
+            pass
+    comps = [
+        {"price": round(sum(ps) / len(ps), 2), "date": d_str, "title": f"{len(ps)} 笔同款实盘均价"}
+        for d_str, ps in sorted(day_buckets.items())
+    ]
 
     return {
         "status": "success",
@@ -4900,6 +4917,11 @@ def pwa_icon_192():
 @app.get("/pwa-icon-512.png")
 def pwa_icon_512():
     return _serve_icon("pwa-icon-512.png")
+
+
+@app.get("/mobile", response_class=HTMLResponse)
+async def mobile_page(request: Request):
+    return templates.TemplateResponse("mobile.html", {"request": request})
 
 
 @app.get("/api/mobile/info")
