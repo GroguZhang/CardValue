@@ -1139,13 +1139,13 @@
     </div>
   </div>
 
-  <!-- ==================== 🏆 微卡家 PSA 4维预评级系统 ==================== -->
+  <!-- ==================== 🏆 Card Vault PSA 4维预评级系统 ==================== -->
   <div class="modal fade" id="preGradeModal" tabindex="-1">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content card-dark text-white border-primary">
         <div class="modal-header border-secondary py-2">
           <h5 class="modal-title fs-6 d-flex align-items-center gap-2">
-            <span>🏆 微卡家 PSA 4维预评级决策系统</span>
+            <span>🏆 Card Vault PSA 4维预评级决策系统</span>
             <span class="badge bg-primary" style="font-size:0.75rem;">Centering / Corners / Edges / Surface</span>
           </h5>
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
@@ -1241,7 +1241,7 @@
                 </div>
 
                 <div class="p-3 rounded border border-secondary mb-3" style="background:#0f0f11;">
-                  <div class="small fw-bold text-info mb-1">💡 送评决策建议 (微卡家 ROI 模型)</div>
+                  <div class="small fw-bold text-info mb-1">💡 送评决策建议 (Card Vault ROI 模型)</div>
                   <div class="small text-secondary" id="pg-advice-text" style="line-height:1.6;">
                     四维均达高分标准，强烈建议送评 PSA 冲击 10 分。预计送评增值显著高于评级成本。
                   </div>
@@ -5205,7 +5205,7 @@
     }
 
     // =========================================================================
-    // 🚀 2.0 升级：微卡家 PSA 4维预评级 + 盖高 GETGOT 公允估值与上架文案
+    // 🚀 2.0 升级：Card Vault PSA 4维预评级 + 盖高 GETGOT 公允估值与上架文案
     // =========================================================================
 
     let CURRENT_FMV_DATA = null;
@@ -5380,7 +5380,7 @@
               serial: card.serial
             },
             fmv: fmv,
-            condition: card.grading_verdict ? "已进行微卡家预评（" + card.grading_verdict.slice(0, 30) + "）" : "全品微瑕默认通行品"
+            condition: card.grading_verdict ? "已进行Card Vault预评（" + card.grading_verdict.slice(0, 30) + "）" : "全品微瑕默认通行品"
           })
         });
         const data = await res.json();
@@ -5602,7 +5602,7 @@
       const sf = PREGRADE_STATE.surface;
       const ov = PREGRADE_STATE.overall;
       
-      const text = `【微卡家 PSA 4维预评】综合预测：${document.getElementById("pg-overall-grade").textContent}（${PREGRADE_STATE.verdict}）。四维评分：居中 ${c}分，四角 ${cr}分，边缘 ${ed}分，卡面 ${sf}分。建议：${PREGRADE_STATE.advice}`;
+      const text = `【Card Vault PSA 4维预评】综合预测：${document.getElementById("pg-overall-grade").textContent}（${PREGRADE_STATE.verdict}）。四维评分：居中 ${c}分，四角 ${cr}分，边缘 ${ed}分，卡面 ${sf}分。建议：${PREGRADE_STATE.advice}`;
       
       try {
         const res = await fetch("/api/cards/" + encodeURIComponent(PREGRADE_STATE.cardId) + "/save-centering", {
@@ -5612,7 +5612,7 @@
         });
         const data = await res.json();
         if (data.status === "success") {
-          alert("✅ 微卡家 4 维预评级结论已成功保存到卡片备注！");
+          alert("✅ Card Vault 4 维预评级结论已成功保存到卡片备注！");
           if (CARD_CACHE[PREGRADE_STATE.cardId]) {
             CARD_CACHE[PREGRADE_STATE.cardId].grading_verdict = data.grading_verdict;
           }
